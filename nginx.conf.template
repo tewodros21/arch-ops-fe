@@ -1,0 +1,29 @@
+server {
+    listen ${PORT};
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # These are static Swagger and OpenAPI pages, not React routes.
+    location = /docs {
+        try_files /docs/index.html =404;
+    }
+
+    location = /docs/ {
+        try_files /docs/index.html =404;
+    }
+
+    location = /open {
+        try_files /open/index.html =404;
+    }
+
+    location = /open/ {
+        try_files /open/index.html =404;
+    }
+
+    # Serve static files when they exist; otherwise let React Router handle the path.
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
