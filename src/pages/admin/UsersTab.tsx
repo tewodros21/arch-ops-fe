@@ -7,6 +7,7 @@ import { ProjectAssignmentField } from '@/components/admin/UserFormModal'
 import { NEW_USER_SEARCH, USER_CREATED_EVENT } from '@/constants'
 import { useAuth } from '@/context/AuthContext'
 import { notify } from '@/lib/notify'
+import { focusFormField } from '@/lib/focusField'
 import { deleteUser, fetchAllDepartments, fetchProjects, fetchTeam, updateProfile } from '@/services'
 import { getInitials } from '@/utils'
 import { ROLE_LABELS, type Department, type Profile, type Project, type Role } from '@/types'
@@ -123,7 +124,7 @@ export function UsersTab() {
       </div>
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <label className="field flex h-11 items-center gap-2 !py-0 lg:w-72">
+        <label className="field flex h-11 items-center gap-2 !border-black/10 !bg-white !py-0 lg:w-72">
           <Search size={16} className="shrink-0 text-slate-400" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, email, department" className="min-w-0 flex-1 bg-transparent outline-none" />
         </label>
@@ -133,7 +134,7 @@ export function UsersTab() {
           onChange={setStatusFilter}
           options={STATUS_OPTIONS}
           className="shrink-0 sm:w-44"
-          buttonClassName="!h-11 !py-0 !rounded-2xl border-transparent"
+          buttonClassName="!h-11 !border-black/10 !bg-white !py-0 !rounded-2xl"
         />
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:px-0 lg:pb-0">
           <button className="chip focus-ring" aria-pressed={role === null} onClick={() => setRole(null)}>
@@ -269,7 +270,10 @@ function EditPersonModal({ person, departments, onClose, onSaved }: { person: Pr
 
   async function submit() {
     setTouched(true)
-    if (!name.trim()) return false
+    if (!name.trim()) {
+      focusFormField('p-name')
+      return false
+    }
     if (role === 'project_manager' && assignedProjectIds.length === 0) {
       notify.warning('Assign at least one project to this Project Manager')
       return false

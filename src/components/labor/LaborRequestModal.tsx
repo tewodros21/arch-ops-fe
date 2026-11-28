@@ -5,6 +5,7 @@ import { useCalendarPreference } from '@/hooks/useCalendarPreference'
 import { formatDateWithEthiopian, formatEthiopian } from '@/utils'
 import { ArrowRight, Building2, CalendarDays, Clock, HardHat, MapPin, Minus, Plus } from 'lucide-react'
 import { notify } from '@/lib/notify'
+import { focusFormField } from '@/lib/focusField'
 import { fetchProjects } from '@/services/requests'
 import { useAuth } from '@/context/AuthContext'
 import { ReviewTile, StepField as Field, StepModal, type Step } from '@/components/ui/StepModal'
@@ -77,6 +78,11 @@ export function LaborRequestModal({ onClose }: { onClose: () => void }) {
     const error = stepErrors[step]
     if (error) {
       setShowErrors(true)
+      focusFormField(
+        step === 0
+          ? !form.project_id ? 'labor-project' : 'labor-type'
+          : !form.location.trim() ? 'labor-location' : 'labor-required-at',
+      )
       notify.warning(error)
       return
     }
@@ -171,7 +177,7 @@ export function LaborRequestModal({ onClose }: { onClose: () => void }) {
       {step === 0 && (
         <>
           <Field label="Project" error={err(0, !form.project_id)}>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div id="labor-project" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {projects.map((p) => {
                 const active = form.project_id === p.id
                 return (
@@ -230,6 +236,7 @@ export function LaborRequestModal({ onClose }: { onClose: () => void }) {
               ))}
             </div>
             <input
+              id="labor-type"
               placeholder="Or type a trade, e.g. Tile setters"
               value={form.labor_type}
               onChange={(e) => update('labor_type', e.target.value)}
@@ -265,6 +272,7 @@ export function LaborRequestModal({ onClose }: { onClose: () => void }) {
             <div className="relative">
               <MapPin size={18} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-slate-400" />
               <input
+                id="labor-location"
                 placeholder="e.g. Block A, level 3"
                 value={form.location}
                 onChange={(e) => update('location', e.target.value)}
@@ -277,6 +285,7 @@ export function LaborRequestModal({ onClose }: { onClose: () => void }) {
             <div className="relative">
               <CalendarDays size={18} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-slate-400" />
               <input
+                id="labor-required-at"
                 type="datetime-local"
                 value={form.required_at}
                 min={format(new Date(), "yyyy-MM-dd'T'HH:mm")}

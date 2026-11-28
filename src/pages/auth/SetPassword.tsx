@@ -5,6 +5,7 @@ import { changePassword } from '@/services/account'
 import { notify } from '@/lib/notify'
 import { Button } from '@/components/ui'
 import { PasswordInput } from '@/components/ui/PasswordInput'
+import { focusFormField } from '@/lib/focusField'
 
 
 /** Shown instead of the app when an admin-created account signs in with its temporary password */
@@ -19,9 +20,26 @@ export function SetPassword() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError(null)
-    if (next.length < 8) return setError('Use at least 8 characters.')
-    if (next !== confirm) return setError('The new passwords do not match.')
-    if (next === current) return setError('Choose a password different from the temporary one.')
+    if (!current) {
+      setError('Enter your temporary password.')
+      focusFormField('set-password-current')
+      return
+    }
+    if (next.length < 8) {
+      setError('Use at least 8 characters.')
+      focusFormField('set-password-new')
+      return
+    }
+    if (next !== confirm) {
+      setError('The new passwords do not match.')
+      focusFormField('set-password-confirm')
+      return
+    }
+    if (next === current) {
+      setError('Choose a password different from the temporary one.')
+      focusFormField('set-password-new')
+      return
+    }
     setBusy(true)
     const { error: apiError } = await changePassword(next, current)
     if (apiError) {
@@ -49,16 +67,16 @@ export function SetPassword() {
         <div className="mt-6 space-y-3">
           <div>
             <span className="mb-1.5 block text-sm font-medium text-[var(--ink)]">Temporary password</span>
-            <PasswordInput autoComplete="current-password" label="Temporary password" value={current} onChange={setCurrent} />
+            <PasswordInput id="set-password-current" autoComplete="current-password" label="Temporary password" value={current} onChange={setCurrent} />
           </div>
           <div>
             <span className="mb-1.5 block text-sm font-medium text-[var(--ink)]">New password</span>
-            <PasswordInput autoComplete="new-password" label="New password" value={next} onChange={setNext} />
+            <PasswordInput id="set-password-new" autoComplete="new-password" label="New password" value={next} onChange={setNext} />
             <span className="mt-1 block text-xs text-slate-500">At least 8 characters, not only numbers, not a common password.</span>
           </div>
           <div>
             <span className="mb-1.5 block text-sm font-medium text-[var(--ink)]">Confirm new password</span>
-            <PasswordInput autoComplete="new-password" label="Confirm new password" value={confirm} onChange={setConfirm} />
+            <PasswordInput id="set-password-confirm" autoComplete="new-password" label="Confirm new password" value={confirm} onChange={setConfirm} />
           </div>
         </div>
 
