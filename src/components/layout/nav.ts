@@ -20,7 +20,6 @@ export const NAV: NavEntry[] = [
   { to: '/admin/projects', label: 'Projects', short: 'Projects', icon: FolderKanban, roles: ['ceo'] },
   { to: '/audit', label: 'Audit Log', short: 'Audit', icon: History, roles: ['admin', 'ceo'] },
   { to: '/admin', label: 'Admin', short: 'Admin', icon: Settings2, roles: ['admin'] },
-  { to: '/admin/projects', label: 'Projects', short: 'Projects', icon: FolderKanban, roles: ['ceo'] },
 ]
 
 export function navFor(role: Role) {
@@ -41,7 +40,7 @@ export function createActionFor(pathname: string, role: Role) {
   if (pathname === '/admin/departments' && role === 'admin') {
     return { search: NEW_DEPARTMENT_SEARCH, label: 'Add department', aria: 'Add department', icon: Building2 }
   }
-  if (pathname.startsWith('/vendors') && (role === 'admin' || role === 'finance')) {
+  if (pathname.startsWith('/vendors') && role === 'finance') {
     return { search: NEW_VENDOR_SEARCH, label: 'Add vendor', aria: 'Add vendor', icon: Store }
   }
   if (canCreatePurchaseRequest(role)) {

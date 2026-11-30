@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Building2 } from 'lucide-react'
 import { notify } from '@/lib/notify'
+import { focusFormField } from '@/lib/focusField'
 import { saveDepartment } from '@/services'
 import type { Department } from '@/types'
 import { Field, FormModal, Toggle } from './FormModal'
@@ -14,7 +15,10 @@ export function DepartmentFormModal({ department, onClose, onSaved }: { departme
 
   async function submit() {
     setTouched(true)
-    if (!name.trim()) return false
+    if (!name.trim()) {
+      focusFormField('d-name')
+      return false
+    }
     const row = { name: name.trim(), is_active: active }
     const { data, error } = await saveDepartment(row, department?.id)
     if (error || !data) {

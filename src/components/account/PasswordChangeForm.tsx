@@ -5,6 +5,7 @@ import { Button } from '@/components/ui'
 import { Field } from '@/components/admin/FormModal'
 import { useAuth } from '@/context/AuthContext'
 import { notify } from '@/lib/notify'
+import { focusFormField } from '@/lib/focusField'
 import { changePassword } from '@/services'
 
 const MIN_PASSWORD = 8
@@ -26,7 +27,10 @@ export function PasswordChangeForm({ required = false }: { required?: boolean })
   async function submit(event: FormEvent) {
     event.preventDefault()
     setTouched(true)
-    if (password.length < MIN_PASSWORD || password !== confirmPassword || !currentPassword) return
+    if (password.length < MIN_PASSWORD || password !== confirmPassword || !currentPassword) {
+      focusFormField(!currentPassword ? 'acc-pw-current' : password.length < MIN_PASSWORD ? 'acc-pw' : 'acc-pw2')
+      return
+    }
 
     setSaving(true)
     const { error } = await changePassword(password, currentPassword)

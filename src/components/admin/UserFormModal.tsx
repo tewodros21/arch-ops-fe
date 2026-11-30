@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Copy, RefreshCw, UserPlus } from 'lucide-react'
 import { CustomSelect } from '@/components/ui'
 import { notify } from '@/lib/notify'
+import { focusFormField } from '@/lib/focusField'
 import { createUser, fetchProjects } from '@/services'
 import { ROLE_LABELS, type Profile, type Project, type Role } from '@/types'
 import { Field, FormModal } from './FormModal'
@@ -51,7 +52,10 @@ export function UserFormModal({ onClose, onSaved }: { onClose: () => void; onSav
 
   async function submit() {
     setTouched(true)
-    if (!name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || password.length < MIN_PASSWORD) return false
+    if (!name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || password.length < MIN_PASSWORD) {
+      focusFormField(!name.trim() ? 'u-name' : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? 'u-email' : 'u-password')
+      return false
+    }
     if (role === 'project_manager' && assignedProjectIds.length === 0) {
       notify.warning('Assign at least one project to this Project Manager')
       return false

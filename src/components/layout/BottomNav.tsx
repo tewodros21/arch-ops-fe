@@ -6,7 +6,7 @@ import { useT } from '@/lib/i18n'
 import { createActionFor, NAV } from './nav'
 
 // Phones only: two destinations on each side and the page's create action raised in the middle.
-// "More" opens the full sidebar drawer (vendors, audit, admin, account, sign out).
+// "More" opens the full sidebar drawer (audit, admin, account, sign out).
 export function BottomNav({ onMore }: { onMore: () => void }) {
   const { profile } = useAuth()
   const { pathname } = useLocation()

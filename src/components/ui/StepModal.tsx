@@ -237,16 +237,32 @@ export function StepModal({ title, icon: Icon, steps, step, onNext, onBack, onGo
   )
 }
 
-// Field label row shared by step modal forms
-export function StepField({ label, optional, error, children }: { label: string; optional?: boolean; error?: boolean; children: ReactNode }) {
+// Field label row shared by step modal forms.
+// `error` can be true ("Required") or a string shown under the field.
+export function StepField({
+  label,
+  optional,
+  error,
+  children,
+  id,
+}: {
+  label: string
+  optional?: boolean
+  error?: boolean | string
+  children: ReactNode
+  id?: string
+}) {
+  const hasError = Boolean(error)
+  const message = typeof error === 'string' ? error : hasError ? 'Required' : null
   return (
-    <div>
-      <div className="mb-2 flex items-center justify-between">
-        <label className={clsx('text-sm font-medium', error ? 'text-[var(--accent)]' : 'text-[var(--ink)]')}>{label}</label>
-        {optional && <span className="text-xs text-slate-400">Optional</span>}
-        {error && <span className="text-xs font-medium text-[var(--accent)]">Required</span>}
+    <div id={id}>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <label className={clsx('text-sm font-medium', hasError ? 'text-[var(--accent)]' : 'text-[var(--ink)]')}>{label}</label>
+        {optional && !hasError && <span className="text-xs text-slate-400">Optional</span>}
+        {hasError && !message ? <span className="text-xs font-medium text-[var(--accent)]">Required</span> : null}
       </div>
       {children}
+      {message ? <p className="mt-1.5 text-xs font-medium text-[var(--accent)]">{message}</p> : null}
     </div>
   )
 }

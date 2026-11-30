@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Store } from 'lucide-react'
 import { notify } from '@/lib/notify'
+import { focusFormField } from '@/lib/focusField'
 import { saveVendor } from '@/services/vendors'
 import type { Vendor } from '@/types'
 import { Field, FormModal, Toggle } from './FormModal'
@@ -23,7 +24,10 @@ export function VendorFormModal({ vendor, onClose, onSaved }: { vendor?: Vendor 
 
   async function submit() {
     setTouched(true)
-    if (!name.trim() || (email.trim() && !EMAIL_RE.test(email.trim()))) return false
+    if (!name.trim() || (email.trim() && !EMAIL_RE.test(email.trim()))) {
+      focusFormField(!name.trim() ? 'v-name' : 'v-email')
+      return false
+    }
     const cleanServices = services
       .split(',')
       .map((s) => s.trim())

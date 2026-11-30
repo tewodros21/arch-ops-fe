@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import clsx from 'clsx'
 import { Check, FolderKanban } from 'lucide-react'
 import { notify } from '@/lib/notify'
+import { focusFormField } from '@/lib/focusField'
 import { fetchTeamMembers, saveProject } from '@/services'
 import type { Profile, Project } from '@/types'
 import { Field, FormModal, Toggle } from './FormModal'
@@ -30,7 +31,10 @@ export function ProjectFormModal({ project, onClose, onSaved }: { project: Proje
 
   async function submit() {
     setTouched(true)
-    if (!name.trim() || !code.trim() || (budgetNum != null && (Number.isNaN(budgetNum) || budgetNum < 0))) return false
+    if (!name.trim() || !code.trim() || (budgetNum != null && (Number.isNaN(budgetNum) || budgetNum < 0))) {
+      focusFormField(!name.trim() ? 'pr-name' : !code.trim() ? 'pr-code' : 'pr-budget')
+      return false
+    }
     const row = {
       name: name.trim(),
       code: code.trim().toUpperCase(),

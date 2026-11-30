@@ -5,6 +5,7 @@ import { SiteHeader } from '@/components/layout/SiteHeader'
 import { Button } from '@/components/ui'
 import { PasswordInput } from '@/components/ui/PasswordInput'
 import { notify } from '@/lib/notify'
+import { focusFormField } from '@/lib/focusField'
 import { confirmPasswordReset } from '@/services/account'
 
 /** Opened from the emailed link: /reset-password?uid=...&token=... */
@@ -21,8 +22,16 @@ export function ResetPassword() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError(null)
-    if (next.length < 8) return setError('Use at least 8 characters.')
-    if (next !== confirm) return setError('The passwords do not match.')
+    if (next.length < 8) {
+      setError('Use at least 8 characters.')
+      focusFormField('new-password')
+      return
+    }
+    if (next !== confirm) {
+      setError('The passwords do not match.')
+      focusFormField('confirm-password')
+      return
+    }
     setBusy(true)
     const { error: apiError } = await confirmPasswordReset(uid, token, next)
     setBusy(false)

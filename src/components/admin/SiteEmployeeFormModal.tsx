@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { HardHat } from 'lucide-react'
 import { notify } from '@/lib/notify'
+import { focusFormField } from '@/lib/focusField'
 import { createSiteEmployee, fetchAllDepartments, updateSiteEmployee } from '@/services'
 import type { Department, SiteEmployee } from '@/types'
 import { Field, FormModal, Toggle } from './FormModal'
@@ -46,7 +47,10 @@ export function SiteEmployeeFormModal({
 
   async function submit() {
     setTouched(true)
-    if (!name.trim() || !department) return false
+    if (!name.trim() || !department) {
+      focusFormField(!name.trim() ? 'se-name' : 'se-department')
+      return false
+    }
 
     const input = {
       full_name: name.trim(),

@@ -7,6 +7,7 @@ import { ArrowRight, Building2, Check, FileText, Info, Layers, Package, Pencil, 
 import { CalendarDateField } from '@/components/ui'
 import { useCalendarPreference } from '@/hooks/useCalendarPreference'
 import { notify } from '@/lib/notify'
+import { focusFormField } from '@/lib/focusField'
 import { ACCEPT_ATTR, attachFile, formatBytes, validateFile } from '@/lib/storage'
 import { EDITABLE_STATUSES, submitRequest } from '@/lib/workflow'
 import { useAuth } from '@/context/AuthContext'
@@ -114,6 +115,15 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
   const [proformaFiles, setProformaFiles] = useState<Record<string, File | null>>({})
   const [existingProformas, setExistingProformas] = useState<Record<string, string>>({})
   const [splitSuppliers, setSplitSuppliers] = useState(false)
+  const [requestedBy, setRequestedBy] = useState(
+    () => profile?.email?.trim() || profile?.full_name?.trim() || '',
+  )
+  useEffect(() => {
+    if (!profile) return
+    setRequestedBy((current) =>
+      current.trim() ? current : profile.email?.trim() || profile.full_name?.trim() || '',
+    )
+  }, [profile])
   const [form, setForm] = useState({
     title: '',
     description: '',
@@ -683,11 +693,32 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
     4: null,
   }
 
+  /** Scroll/focus the field that blocked Next so the inline message is obvious */
+  function focusStepError(forStep: number) {
+    let targetId: string | null = null
+    if (forStep === 0) {
+      targetId = !form.title.trim() ? 'request-field-title' : 'request-field-project'
+    } else if (forStep === 1) {
+      const index = items.findIndex(
+        (item) => !item.name.trim() || !(Number(item.quantity) > 0) || !(Number(item.unit_price) > 0),
+      )
+      const i = index >= 0 ? index : 0
+      const item = items[i]
+      if (!item?.name.trim()) targetId = `request-material-name-${i}`
+      else if (!(Number(item.quantity) > 0)) targetId = `request-material-qty-${i}`
+      else targetId = `request-material-price-${i}`
+    } else if (forStep === 3) {
+      targetId = 'request-field-supplier'
+    }
+    if (!targetId) return
+    focusFormField(targetId)
+  }
+
   function next() {
     const error = stepErrors[step]
     if (error) {
       setShowErrors(true)
-      notify.warning(error)
+      focusStepError(step)
       return
     }
     setShowErrors(false)
@@ -700,6 +731,7 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
       if (stepErrors[s]) {
         setStep(s)
         setShowErrors(true)
+        focusStepError(s)
         return
       }
     }
@@ -729,13 +761,12 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
     const firstInvalid = Object.keys(stepErrors).map(Number).find((s) => stepErrors[s])
     if (firstInvalid !== undefined) {
       goTo(firstInvalid + 1)
-      notify.warning(stepErrors[firstInvalid]!)
       return
     }
     if (submitAfter && (!hasSupplierDetails || !hasPaymentDetails)) {
       setShowErrors(true)
       setStep(3)
-      notify.warning('Complete supplier, contact, and payment details for every selected project')
+      focusStepError(3)
       return
     }
     setBusy(true)
@@ -921,14 +952,24 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
         <>
           <Field label="Requested By">
             <input
-              value={profile?.full_name || profile?.email || ''}
-              readOnly
-              className={clsx(inputClass, 'border-transparent bg-[var(--canvas)] text-[var(--ink-soft)]')}
+              value={requestedBy}
+              onChange={(e) => {
+                setTouched(true)
+                setRequestedBy(e.target.value)
+              }}
+              placeholder="Your work email"
+              autoComplete="email"
+              className={clsx(inputClass, 'border-transparent')}
             />
           </Field>
 
-          <Field label="Title" error={err(0, !form.title.trim())}>
+          <Field
+            id="request-field-title"
+            label="Title"
+            error={err(0, !form.title.trim()) ? 'Add a short title for this request' : false}
+          >
             <input
+              id="request-title-input"
               value={form.title}
               onChange={(e) => update('title', e.target.value)}
               placeholder="e.g. AI control room final board work"
@@ -936,7 +977,11 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
             />
           </Field>
 
-          <Field label="Project Location" error={err(0, !form.project_ids.length)}>
+          <Field
+            id="request-field-project"
+            label="Project Location"
+            error={err(0, Boolean(form.title.trim()) && !form.project_ids.length) ? projectError : false}
+          >
             <p className="mb-2 text-xs text-slate-500">Pick one project, or several when the same supplier delivers for more than one.</p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {projects.map((p) => {
@@ -1005,10 +1050,13 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
       )}
 
       {!loadingEdit && step === 1 && (
-        <>
+        <div id="request-field-materials" className="space-y-4">
           <p className="text-sm text-[var(--ink-soft)]">
             List each material with quantity and price per piece. Total price is calculated for you.
           </p>
+          {showErrors && stepErrors[1] ? (
+            <p className="text-xs font-medium text-[var(--accent)]">{stepErrors[1]}</p>
+          ) : null}
           <datalist id="item-units">
             {UNITS.map((u) => (
               <option key={u} value={u} />
@@ -1055,6 +1103,7 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                         </span>
                       </div>
                       <input
+                        id={`request-material-name-${i}`}
                         value={r.name}
                         onChange={(e) => updateItem(i, { name: e.target.value })}
                         placeholder="Material type, e.g. Board"
@@ -1063,6 +1112,7 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                       />
                       <div className="mt-2 grid grid-cols-3 gap-2">
                         <input
+                          id={`request-material-qty-${i}`}
                           type="number"
                           inputMode="decimal"
                           min="0"
@@ -1082,6 +1132,7 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                           className={clsx(inputClass, 'border-transparent')}
                         />
                         <input
+                          id={`request-material-price-${i}`}
                           type="number"
                           inputMode="decimal"
                           min="0"
@@ -1142,7 +1193,7 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
               </ul>
             </div>
           )}
-        </>
+        </div>
       )}
 
       {!loadingEdit && step === 2 && (
@@ -1188,12 +1239,15 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
       )}
 
       {!loadingEdit && step === 3 && (
-        <>
+        <div id="request-field-supplier" className="space-y-4">
           <p className="text-sm text-[var(--ink-soft)]">
             {multiProject && !splitSuppliers
-              ? 'Enter supplier contact details and attach Proforma documents for your purchase, then add payment accounts.'
-              : 'Enter supplier contact details, attach a Proforma, and add payment accounts for each project.'}
+              ? 'Enter supplier contact details and payment accounts. Attaching a Proforma is optional.'
+              : 'Enter supplier contact details and payment accounts for each project. A Proforma is optional.'}
           </p>
+          {showErrors && stepErrors[3] ? (
+            <p className="text-xs font-medium text-[var(--accent)]">{stepErrors[3]}</p>
+          ) : null}
           {multiProject && !splitSuppliers ? (
             (() => {
               const primaryProjectId = form.project_ids[0]
@@ -1641,7 +1695,7 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
             Each selected project needs its own supplier details; a Proforma is optional. Project line totals add up to{' '}
             <span className="font-semibold text-[var(--ink)]">{money(itemsTotal)}</span>.
           </p>
-        </>
+        </div>
       )}
 
       {!loadingEdit && step === 4 && (

@@ -8,6 +8,7 @@ import { notify } from '@/lib/notify'
 import { PasswordChangeForm } from '@/components/account/PasswordChangeForm'
 import { updateMyName } from '@/services'
 import { getInitials } from '@/utils'
+import { focusFormField } from '@/lib/focusField'
 import { ROLE_LABELS } from '@/types'
 
 export function Account({ forcePasswordChange = false }: { forcePasswordChange?: boolean }) {
@@ -37,6 +38,7 @@ export function Account({ forcePasswordChange = false }: { forcePasswordChange?:
     const clean = name.trim()
     if (!clean) {
       notify.warning('Your name cannot be empty')
+      focusFormField('acc-name')
       return
     }
     setSavingName(true)
