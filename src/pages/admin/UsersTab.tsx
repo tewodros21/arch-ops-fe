@@ -214,7 +214,6 @@ export function UsersTab() {
       {editing && (
         <EditPersonModal
           person={editing}
-          departments={departments}
           onClose={() => setEditing(null)}
           onSaved={(p) => setPeople((list) => list.map((i) => (i.id === p.id ? p : i)).sort((a, b) => a.full_name.localeCompare(b.full_name)))}
         />
@@ -244,18 +243,15 @@ function RolePill({ role }: { role: Role }) {
   return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${tone}`}>{ROLE_LABELS[role]}</span>
 }
 
-function EditPersonModal({ person, departments, onClose, onSaved }: { person: Profile; departments: Department[]; onClose: () => void; onSaved: (p: Profile) => void }) {
+function EditPersonModal({ person, onClose, onSaved }: { person: Profile; onClose: () => void; onSaved: (p: Profile) => void }) {
   const { profile: me, refreshProfile } = useAuth()
   const confirm = useConfirm()
   const [name, setName] = useState(person.full_name)
   const [role, setRole] = useState<Role>(person.role)
-  const [department, setDepartment] = useState(person.department ?? '')
   const [assignedProjectIds, setAssignedProjectIds] = useState<string[]>(person.assigned_project_ids ?? [])
   const [projects, setProjects] = useState<Project[]>([])
   const [touched, setTouched] = useState(false)
   const isMe = me?.id === person.id
-  // Keep an inactive department selectable if the person is still in it
-  const options = departments.filter((d) => d.is_active || d.name === person.department)
   const nameError = touched && !name.trim() ? 'Required' : null
 
   useEffect(() => {
@@ -291,7 +287,6 @@ function EditPersonModal({ person, departments, onClose, onSaved }: { person: Pr
       full_name: name.trim(),
       avatar_initials: getInitials(name.trim()) || person.avatar_initials,
       role,
-      department: department || null,
       ...(role === 'project_manager' || person.role === 'project_manager'
         ? { assigned_project_ids: role === 'project_manager' ? assignedProjectIds : [] }
         : {}),
@@ -319,29 +314,15 @@ function EditPersonModal({ person, departments, onClose, onSaved }: { person: Pr
       <Field label="Full name" htmlFor="p-name" error={nameError}>
         <input id="p-name" value={name} onChange={(e) => setName(e.target.value)} className={nameError ? 'field !border-[var(--accent)]' : 'field'} />
       </Field>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Role" htmlFor="p-role">
-          <CustomSelect<Role>
-            id="p-role"
-            value={role}
-            onChange={setRole}
-            options={ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
-            buttonClassName="!h-12 !rounded-2xl border-transparent"
-          />
-        </Field>
-        <Field label="Department" htmlFor="p-dept">
-          <CustomSelect<string>
-            id="p-dept"
-            value={department}
-            onChange={setDepartment}
-            options={[
-              { value: '', label: 'No department' },
-              ...options.map((d) => ({ value: d.name, label: d.name })),
-            ]}
-            buttonClassName="!h-12 !rounded-2xl border-transparent"
-          />
-        </Field>
-      </div>
+      <Field label="Role" htmlFor="p-role">
+        <CustomSelect<Role>
+          id="p-role"
+          value={role}
+          onChange={setRole}
+          options={ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
+          buttonClassName="!h-12 !rounded-2xl border-transparent"
+        />
+      </Field>
       <ProjectAssignmentField
         enabled={role === 'project_manager'}
         projects={projects}
