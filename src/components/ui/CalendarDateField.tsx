@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
+import { CalendarDays } from 'lucide-react'
+import { CustomSelect } from '@/components/ui/CustomSelect'
 import { useCalendarPreference, type CalendarSystem } from '@/hooks/useCalendarPreference'
 import {
   daysInEthiopianMonth,
@@ -352,6 +353,11 @@ function EthiopianPicker({
 
   const days = daysInEthiopianMonth(view.year, view.month)
   const minDate = minIso ? parseCalendarDate(minIso) : null
+  // Pad so day 1 lands under the correct weekday (same as a normal calendar)
+  const firstWeekday = useMemo(() => {
+    const first = parseCalendarDate(ethiopianToIso({ year: view.year, month: view.month, day: 1 }))
+    return first?.getDay() ?? 0
+  }, [view.year, view.month])
   const yearOptions = useMemo(() => {
     const base = todayEth.year
     const years = Array.from({ length: 21 }, (_, i) => base - 5 + i)
@@ -402,20 +408,6 @@ function EthiopianPicker({
     setOpen(false)
   }
 
-  function shiftMonth(delta: number) {
-    let { year, month } = view
-    month += delta
-    while (month < 1) {
-      month += 13
-      year -= 1
-    }
-    while (month > 13) {
-      month -= 13
-      year += 1
-    }
-    setView(clampEthiopian({ year, month, day: 1 }))
-  }
-
   const onFieldClick = useOpenOnSingleClick(
     () => {
       setTyping(false)
@@ -439,46 +431,24 @@ function EthiopianPicker({
             style={{ top: panelPos.top, left: panelPos.left, width: panelPos.width }}
           >
             <div className="mb-3 flex items-center gap-2">
-              <button
-                type="button"
-                className="focus-ring flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black/10"
-                onClick={() => shiftMonth(-1)}
-                aria-label="Previous month"
-              >
-                <ChevronLeft size={16} />
-              </button>
-              <select
-                value={view.month}
-                onChange={(e) => setView(clampEthiopian({ ...view, month: Number(e.target.value), day: 1 }))}
-                className="field !min-w-0 !flex-1 !rounded-lg !border-black/10 !bg-white !py-1.5 text-sm font-semibold"
-                aria-label="Ethiopian month"
-              >
-                {ETHIOPIAN_MONTHS_EN.map((name, i) => (
-                  <option key={name} value={i + 1}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={view.year}
-                onChange={(e) => setView(clampEthiopian({ ...view, year: Number(e.target.value), day: 1 }))}
-                className="field !w-[5.5rem] !shrink-0 !rounded-lg !border-black/10 !bg-white !py-1.5 text-sm font-semibold tabular-nums"
-                aria-label="Ethiopian year"
-              >
-                {yearOptions.map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="focus-ring flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black/10"
-                onClick={() => shiftMonth(1)}
-                aria-label="Next month"
-              >
-                <ChevronRight size={16} />
-              </button>
+              <CustomSelect
+                ariaLabel="Ethiopian month"
+                value={String(view.month)}
+                onChange={(month) => setView(clampEthiopian({ ...view, month: Number(month), day: 1 }))}
+                options={ETHIOPIAN_MONTHS_EN.map((name, i) => ({ value: String(i + 1), label: name }))}
+                className="min-w-0 flex-1"
+                buttonClassName="!h-9 !rounded-lg !border-black/10 !bg-white !px-3 !py-0 text-sm font-semibold"
+                menuClassName="!z-[90] max-h-56 overflow-y-auto"
+              />
+              <CustomSelect
+                ariaLabel="Ethiopian year"
+                value={String(view.year)}
+                onChange={(year) => setView(clampEthiopian({ ...view, year: Number(year), day: 1 }))}
+                options={yearOptions.map((y) => ({ value: String(y), label: String(y) }))}
+                className="w-[6.25rem] shrink-0"
+                buttonClassName="!h-9 !rounded-lg !border-black/10 !bg-white !px-3 !py-0 text-sm font-semibold tabular-nums"
+                menuClassName="!z-[90] max-h-56 overflow-y-auto"
+              />
             </div>
 
             <div className="mb-1 grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-slate-400">
@@ -488,6 +458,9 @@ function EthiopianPicker({
             </div>
 
             <div className="grid grid-cols-7 gap-1">
+              {Array.from({ length: firstWeekday }, (_, i) => (
+                <span key={`pad-${i}`} aria-hidden className="h-9" />
+              ))}
               {Array.from({ length: days }, (_, i) => {
                 const day = i + 1
                 const eth = { year: view.year, month: view.month, day }
@@ -669,6 +642,7 @@ function GregorianPicker({
 
   const minDate = minIso ? parseCalendarDate(minIso) : null
   const daysInMonth = new Date(view.year, view.month, 0).getDate()
+  const firstWeekday = new Date(view.year, view.month - 1, 1).getDay()
   const yearOptions = useMemo(() => {
     const base = today.getFullYear()
     const years = Array.from({ length: 21 }, (_, i) => base - 5 + i)
@@ -713,11 +687,6 @@ function GregorianPicker({
     setOpen(false)
   }
 
-  function shiftMonth(delta: number) {
-    const date = new Date(view.year, view.month - 1 + delta, 1)
-    setView({ year: date.getFullYear(), month: date.getMonth() + 1 })
-  }
-
   const onFieldClick = useOpenOnSingleClick(
     () => {
       setTyping(false)
@@ -741,46 +710,24 @@ function GregorianPicker({
             style={{ top: panelPos.top, left: panelPos.left, width: panelPos.width }}
           >
             <div className="mb-3 flex items-center gap-2">
-              <button
-                type="button"
-                className="focus-ring flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black/10"
-                onClick={() => shiftMonth(-1)}
-                aria-label="Previous month"
-              >
-                <ChevronLeft size={16} />
-              </button>
-              <select
-                value={view.month}
-                onChange={(e) => setView({ ...view, month: Number(e.target.value) })}
-                className="field !min-w-0 !flex-1 !rounded-lg !border-black/10 !bg-white !py-1.5 text-sm font-semibold"
-                aria-label="Month"
-              >
-                {GREGORIAN_MONTHS.map((name, i) => (
-                  <option key={name} value={i + 1}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={view.year}
-                onChange={(e) => setView({ ...view, year: Number(e.target.value) })}
-                className="field !w-[5.5rem] !shrink-0 !rounded-lg !border-black/10 !bg-white !py-1.5 text-sm font-semibold tabular-nums"
-                aria-label="Year"
-              >
-                {yearOptions.map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="focus-ring flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black/10"
-                onClick={() => shiftMonth(1)}
-                aria-label="Next month"
-              >
-                <ChevronRight size={16} />
-              </button>
+              <CustomSelect
+                ariaLabel="Month"
+                value={String(view.month)}
+                onChange={(month) => setView({ ...view, month: Number(month) })}
+                options={GREGORIAN_MONTHS.map((name, i) => ({ value: String(i + 1), label: name }))}
+                className="min-w-0 flex-1"
+                buttonClassName="!h-9 !rounded-lg !border-black/10 !bg-white !px-3 !py-0 text-sm font-semibold"
+                menuClassName="!z-[90] max-h-56 overflow-y-auto"
+              />
+              <CustomSelect
+                ariaLabel="Year"
+                value={String(view.year)}
+                onChange={(year) => setView({ ...view, year: Number(year) })}
+                options={yearOptions.map((y) => ({ value: String(y), label: String(y) }))}
+                className="w-[6.25rem] shrink-0"
+                buttonClassName="!h-9 !rounded-lg !border-black/10 !bg-white !px-3 !py-0 text-sm font-semibold tabular-nums"
+                menuClassName="!z-[90] max-h-56 overflow-y-auto"
+              />
             </div>
 
             <div className="mb-1 grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-slate-400">
@@ -790,6 +737,9 @@ function GregorianPicker({
             </div>
 
             <div className="grid grid-cols-7 gap-1">
+              {Array.from({ length: firstWeekday }, (_, i) => (
+                <span key={`pad-${i}`} aria-hidden className="h-9" />
+              ))}
               {Array.from({ length: daysInMonth }, (_, i) => {
                 const day = i + 1
                 const candidate = new Date(view.year, view.month - 1, day)
