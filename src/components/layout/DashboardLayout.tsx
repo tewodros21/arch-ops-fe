@@ -8,14 +8,12 @@ import { PageTransition } from './PageTransition'
 import { NewRequestModal } from '@/components/requests/NewRequestModal'
 import { LaborRequestModal } from '@/components/labor/LaborRequestModal'
 import { ProjectFormModal } from '@/components/admin/ProjectFormModal'
-import { DepartmentFormModal } from '@/components/admin/DepartmentFormModal'
 import { SiteEmployeeFormModal } from '@/components/admin/SiteEmployeeFormModal'
 import { UserFormModal } from '@/components/admin/UserFormModal'
 import { VendorFormModal } from '@/components/admin/VendorFormModal'
 import { useAuth } from '@/context/AuthContext'
 import { canCreatePurchaseRequest } from '@/lib/workflow'
 import {
-  DEPARTMENT_CREATED_EVENT,
   PROJECT_CREATED_EVENT,
   SITE_EMPLOYEE_CREATED_EVENT,
   USER_CREATED_EVENT,
@@ -84,13 +82,6 @@ export function DashboardLayout() {
       )}
       {creating === 'user' && profile?.role === 'admin' && (
         <UserFormModal onClose={closeCreate} onSaved={() => window.dispatchEvent(new Event(USER_CREATED_EVENT))} />
-      )}
-      {creating === 'department' && profile && profile.role === 'admin' && (
-        <DepartmentFormModal
-          department={null}
-          onClose={closeCreate}
-          onSaved={() => window.dispatchEvent(new Event(DEPARTMENT_CREATED_EVENT))}
-        />
       )}
       {creating === 'site-employee' && profile && (profile.role === 'admin' || profile.role === 'site_engineer') && (
         <SiteEmployeeFormModal

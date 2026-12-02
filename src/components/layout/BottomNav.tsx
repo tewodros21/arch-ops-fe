@@ -13,7 +13,7 @@ export function BottomNav({ onMore }: { onMore: () => void }) {
   const t = useT()
   if (!profile) return null
 
-  const [home, purchases, labor] = NAV
+  const [home, purchases] = NAV
   const create = createActionFor(pathname, profile.role)
 
   return (
@@ -22,7 +22,7 @@ export function BottomNav({ onMore }: { onMore: () => void }) {
       className="fixed inset-x-3 bottom-3 z-30 md:hidden"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
-      <div className="panel-dark grid h-16 grid-cols-5 items-center rounded-[1.5rem] px-1 shadow-[0_16px_40px_-16px_rgba(24,20,18,0.6)]">
+      <div className="panel-dark grid h-16 grid-cols-4 items-center rounded-[1.5rem] px-1 shadow-[0_16px_40px_-16px_rgba(24,20,18,0.6)]">
         <Tab to={home.to} label={t(home.short)} icon={home.icon} end />
         <Tab to={purchases.to} label={t(purchases.short)} icon={purchases.icon} />
 
@@ -39,7 +39,6 @@ export function BottomNav({ onMore }: { onMore: () => void }) {
           )}
         </div>
 
-        <Tab to={labor.to} label={t(labor.short)} icon={labor.icon} />
         <button
           onClick={onMore}
           className="focus-ring flex h-full flex-col items-center justify-center gap-1 rounded-2xl text-[11px] text-white/55 transition-colors active:text-white"

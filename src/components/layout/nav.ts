@@ -1,5 +1,5 @@
-import { Building2, FolderKanban, HardHat, History, LayoutGrid, Plus, Settings2, ShoppingCart, Store, UserPlus, Users, type LucideIcon } from 'lucide-react'
-import { NEW_DEPARTMENT_SEARCH, NEW_LABOR_SEARCH, NEW_PROJECT_SEARCH, NEW_REQUEST_SEARCH, NEW_USER_SEARCH, NEW_VENDOR_SEARCH } from '@/constants'
+import { FolderKanban, HardHat, History, LayoutGrid, Plus, Settings2, ShoppingCart, Store, UserPlus, type LucideIcon } from 'lucide-react'
+import { NEW_LABOR_SEARCH, NEW_PROJECT_SEARCH, NEW_REQUEST_SEARCH, NEW_USER_SEARCH, NEW_VENDOR_SEARCH } from '@/constants'
 import { canCreatePurchaseRequest } from '@/lib/workflow'
 import type { Role } from '@/types'
 
@@ -15,7 +15,7 @@ export interface NavEntry {
 export const NAV: NavEntry[] = [
   { to: '/dashboard', label: 'Overview', short: 'Home', icon: LayoutGrid, roles: null },
   { to: '/requests', label: 'Purchase Requests', short: 'Purchases', icon: ShoppingCart, roles: null },
-  { to: '/labor', label: 'Labor Requests', short: 'Labor', icon: Users, roles: null },
+  // Labor is out of this milestone — keep the route, hide from nav
   { to: '/vendors', label: 'Vendors', short: 'Vendors', icon: Store, roles: ['finance'] },
   { to: '/admin/projects', label: 'Projects', short: 'Projects', icon: FolderKanban, roles: ['ceo'] },
   { to: '/audit', label: 'Audit Log', short: 'Audit', icon: History, roles: ['admin', 'ceo'] },
@@ -36,9 +36,6 @@ export function createActionFor(pathname: string, role: Role) {
   }
   if (pathname === '/admin/users' && role === 'admin') {
     return { search: NEW_USER_SEARCH, label: 'Add user', aria: 'Add user', icon: UserPlus }
-  }
-  if (pathname === '/admin/departments' && role === 'admin') {
-    return { search: NEW_DEPARTMENT_SEARCH, label: 'Add department', aria: 'Add department', icon: Building2 }
   }
   if (pathname.startsWith('/vendors') && role === 'finance') {
     return { search: NEW_VENDOR_SEARCH, label: 'Add vendor', aria: 'Add vendor', icon: Store }

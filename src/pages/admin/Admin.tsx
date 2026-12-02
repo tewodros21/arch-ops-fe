@@ -1,19 +1,16 @@
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { Building2, FolderKanban, ShieldCheck, Users } from 'lucide-react'
+import { FolderKanban, ShieldCheck, Users } from 'lucide-react'
 import { PageHeader } from '@/components/ui'
 import { useAuth } from '@/context/AuthContext'
 import type { Role } from '@/types'
 import { UsersTab } from './UsersTab'
 import { ProjectsTab } from './ProjectsTab'
-import { DepartmentsTab } from './DepartmentsTab'
-import { SiteEmployeesTab } from './SiteEmployeesTab'
 
-type Tab = 'users' | 'projects' | 'departments' | 'site-employees'
+type Tab = 'users' | 'projects'
 
 const TABS: { id: Tab; label: string; icon: typeof Users; roles: Role[]; subtitle: string }[] = [
-  { id: 'users', label: 'Users', icon: Users, roles: ['admin'], subtitle: 'Roles and departments decide who approves what' },
+  { id: 'users', label: 'Users', icon: Users, roles: ['admin'], subtitle: 'Roles decide who can raise and approve requests' },
   { id: 'projects', label: 'Projects', icon: FolderKanban, roles: ['admin', 'ceo'], subtitle: 'Sites requests are raised against, with spend against budget' },
-  { id: 'departments', label: 'Departments', icon: Building2, roles: ['admin'], subtitle: 'Teams people and requests belong to' },
 ]
 
 export function Admin() {
@@ -43,7 +40,7 @@ export function Admin() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title={profile.role === 'ceo' ? 'Projects' : profile.role === 'site_engineer' ? 'Site setup' : 'Admin'} subtitle={current.subtitle} />
+      <PageHeader title={profile.role === 'ceo' ? 'Projects' : 'Admin'} subtitle={current.subtitle} />
 
       {allowed.length > 1 && <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
         {allowed.map((t) => (
@@ -56,8 +53,6 @@ export function Admin() {
 
       {current.id === 'users' && <UsersTab />}
       {current.id === 'projects' && <ProjectsTab />}
-      {current.id === 'departments' && <DepartmentsTab />}
-      {current.id === 'site-employees' && <SiteEmployeesTab />}
     </div>
   )
 }

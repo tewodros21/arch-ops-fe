@@ -711,7 +711,8 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
       targetId = 'request-field-supplier'
     }
     if (!targetId) return
-    focusFormField(targetId)
+    // focusFormField already retries; call once after step paint too
+    window.setTimeout(() => focusFormField(targetId!), 40)
   }
 
   function next() {

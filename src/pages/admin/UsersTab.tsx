@@ -8,9 +8,9 @@ import { NEW_USER_SEARCH, USER_CREATED_EVENT } from '@/constants'
 import { useAuth } from '@/context/AuthContext'
 import { notify } from '@/lib/notify'
 import { focusFormField } from '@/lib/focusField'
-import { deleteUser, fetchAllDepartments, fetchProjects, fetchTeam, updateProfile } from '@/services'
+import { deleteUser, fetchProjects, fetchTeam, updateProfile } from '@/services'
 import { getInitials } from '@/utils'
-import { ROLE_LABELS, type Department, type Profile, type Project, type Role } from '@/types'
+import { ROLE_LABELS, type Profile, type Project, type Role } from '@/types'
 import { EmptyCard, ListCard } from './shared'
 
 const ROLES = Object.keys(ROLE_LABELS) as Role[]
@@ -26,7 +26,6 @@ export function UsersTab() {
   const { profile: me } = useAuth()
   const confirm = useConfirm()
   const [people, setPeople] = useState<Profile[]>([])
-  const [departments, setDepartments] = useState<Department[]>([])
   const [loading, setLoading] = useState(true)
   const [updatingIds, setUpdatingIds] = useState<string[]>([])
   const [role, setRole] = useState<Role | null>(null)
@@ -36,10 +35,9 @@ export function UsersTab() {
 
   useEffect(() => {
     function load() {
-      Promise.all([fetchTeam(), fetchAllDepartments()]).then(([p, d]) => {
+      fetchTeam().then((p) => {
         if (p.error) notify.error('Could not load the team list')
         setPeople(p.data ?? [])
-        setDepartments(d.data ?? [])
         setLoading(false)
       })
     }
@@ -54,7 +52,7 @@ export function UsersTab() {
     (p) =>
       (!role || p.role === role) &&
       (statusFilter === 'all' || (statusFilter === 'active' ? p.is_active : !p.is_active)) &&
-      (!q || p.full_name.toLowerCase().includes(q) || p.email.toLowerCase().includes(q) || (p.department ?? '').toLowerCase().includes(q)),
+      (!q || p.full_name.toLowerCase().includes(q) || p.email.toLowerCase().includes(q)),
   )
 
   async function toggleActive(person: Profile) {
@@ -126,7 +124,7 @@ export function UsersTab() {
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
         <label className="field flex h-11 items-center gap-2 !border-black/10 !bg-white !py-0 lg:w-72">
           <Search size={16} className="shrink-0 text-slate-400" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, email, department" className="min-w-0 flex-1 bg-transparent outline-none" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name or email" className="min-w-0 flex-1 bg-transparent outline-none" />
         </label>
         <CustomSelect<StatusFilter>
           ariaLabel="Filter users by status"
@@ -153,24 +151,20 @@ export function UsersTab() {
       ) : filtered.length === 0 ? (
         <EmptyCard icon={Users} title="Nobody matches" />
       ) : (
-        <ListCard columns={['Person', 'Role', 'Department', 'Status', '']} template="md:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1fr)_auto_auto]">
+        <ListCard columns={['Person', 'Role', 'Status', '']} template="md:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_auto_auto]">
           {filtered.map((p, i) => (
-            <li key={p.id} className="flex items-center gap-3 rounded-2xl px-3 py-3 transition-colors hover:bg-[var(--canvas)] md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1fr)_auto_auto] md:gap-4">
+            <li key={p.id} className="flex items-center gap-3 rounded-2xl px-3 py-3 transition-colors hover:bg-[var(--canvas)] md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_auto_auto] md:gap-4">
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 <Avatar initials={p.avatar_initials} index={i} size={40} />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-[var(--ink)]">{p.full_name}</p>
                   <p className="truncate text-xs text-slate-500">{p.email}</p>
-                  {/* Phones fold role and department under the name */}
-                  <p className="mt-1 truncate text-xs text-[var(--ink-soft)] md:hidden">
-                    {ROLE_LABELS[p.role]} · {p.department || 'No department'}
-                  </p>
+                  <p className="mt-1 truncate text-xs text-[var(--ink-soft)] md:hidden">{ROLE_LABELS[p.role]}</p>
                 </div>
               </div>
               <div className="hidden md:block">
                 <RolePill role={p.role} />
               </div>
-              <p className="hidden truncate text-sm text-[var(--ink-soft)] md:block">{p.department || '—'}</p>
               <UserStatusPill active={p.is_active} />
               <div className="flex shrink-0 items-center gap-2">
                 {me?.role === 'admin' && p.role !== 'admin' && (
