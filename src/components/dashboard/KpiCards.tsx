@@ -2,9 +2,22 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
 import { isSameMonth } from 'date-fns'
-import { AlarmClock, BadgeCheck, HardHat, Hourglass, Inbox, ShoppingBag, type LucideIcon } from 'lucide-react'
+import { AlarmClock, BadgeCheck, HardHat, Hourglass, Inbox, Package, ShoppingBag, Truck, type LucideIcon } from 'lucide-react'
 import { STATUS_LABELS, type LaborRequest, type Profile, type PurchaseRequest, type RequestStatus, type Role } from '@/types'
 import { approvedValue, compactMoney, DONE, IN_REVIEW, isOverdue, isStuck, money, PAID, STUCK_HOURS } from './metrics'
+import { useT } from '@/lib/i18n'
+
+const DELIVERY_OPEN: RequestStatus[] = ['purchased', 'partially_received']
+
+function remainingQuantity(request: PurchaseRequest) {
+  return (request.items ?? []).reduce((sum, item) => sum + Number(item.quantity_remaining ?? item.quantity ?? 0), 0)
+}
+
+/** Open deliveries past their required date (completed ones are done). */
+function isDeliveryOverdue(request: PurchaseRequest) {
+  if (!request.required_date || !DELIVERY_OPEN.includes(request.status)) return false
+  return new Date(`${request.required_date}T00:00`) < new Date(new Date().toDateString())
+}
 
 const AWAITING_BY_ROLE: Record<Role, RequestStatus | null> = {
   admin: null,
@@ -43,7 +56,71 @@ export function KpiCards({
   labor: LaborRequest[]
   loading: boolean
 }) {
+  const t = useT()
   const now = new Date()
+
+  if (profile.role === 'shopkeeper') {
+    const ready = scoped.filter((r) => r.status === 'purchased')
+    const partial = scoped.filter((r) => r.status === 'partially_received')
+    const completed = scoped.filter((r) => r.status === 'completed')
+    const open = scoped.filter((r) => DELIVERY_OPEN.includes(r.status))
+    const itemsOutstanding = open.reduce((sum, r) => sum + remainingQuantity(r), 0)
+    const delayed = open.filter(isDeliveryOverdue).length
+    const kpis: Kpi[] = [
+      {
+        label: t('Ready for delivery'),
+        value: ready.length,
+        sub: t('Waiting for receipt'),
+        to: '/requests?status=done',
+        icon: Truck,
+        tone: 'dark',
+      },
+      {
+        label: t('Partially received'),
+        value: partial.length,
+        sub: t('Quantities outstanding'),
+        to: '/requests?status=done',
+        icon: Hourglass,
+      },
+      {
+        label: t('Completed deliveries'),
+        value: completed.length,
+        sub: t('All quantities received'),
+        to: '/requests?status=done',
+        icon: BadgeCheck,
+      },
+      {
+        label: t('Open deliveries'),
+        value: open.length,
+        sub: t('Ready and partial'),
+        to: '/requests?status=done',
+        icon: Inbox,
+      },
+      {
+        label: t('Items outstanding'),
+        value: itemsOutstanding,
+        sub: t('Qty still to receive'),
+        to: '/requests?status=done',
+        icon: Package,
+      },
+      {
+        label: t('Delayed'),
+        value: delayed,
+        sub: delayed ? t('{n} past required date', { n: delayed }) : t('Nothing slipping'),
+        to: '/requests?status=done',
+        icon: AlarmClock,
+        tone: delayed ? 'alert' : undefined,
+      },
+    ]
+    return (
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+        {kpis.map((k) => (
+          <KpiCard key={k.label} kpi={k} loading={loading} />
+        ))}
+      </div>
+    )
+  }
+
   const pending = scoped.filter((r) => IN_REVIEW.includes(r.status))
   const pendingValue = pending.reduce((s, r) => s + Number(r.estimated_amount ?? 0), 0)
 

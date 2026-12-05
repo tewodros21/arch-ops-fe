@@ -116,72 +116,125 @@ export function Dashboard() {
 
   if (!profile) return null
 
+  const isShopkeeper = profile.role === 'shopkeeper'
   const scoped = profile.role === 'site_engineer'
     ? requests.filter((request) => request.requester_id === profile.id)
     : requests
   const awaitingStatus = AWAITING_BY_ROLE[profile.role]
-  const priority = (awaitingStatus ? requests.filter((r) => r.status === awaitingStatus) : scoped.filter((r) => !DONE.includes(r.status) && r.status !== 'rejected'))
+  const openDeliveries = scoped.filter((r) => r.status === 'purchased' || r.status === 'partially_received')
+  const deliveryView = scoped
+    .filter((r) => ['purchased', 'partially_received', 'completed'].includes(r.status))
     .slice()
-    .sort((a, b) => (a.required_date ?? '9999').localeCompare(b.required_date ?? '9999'))
-
-  if (profile.role === 'shopkeeper') {
-    const deliveries = requests.filter((request) =>
-      ['purchased', 'partially_received', 'completed'].includes(request.status),
-    )
+    .sort((a, b) => Number(a.status === 'completed') - Number(b.status === 'completed'))
+  const deliveryStatusGroups = [
+    { label: t('Ready'), statuses: ['purchased'] as RequestStatus[], color: 'var(--sun)' },
+    { label: t('Partial'), statuses: ['partially_received'] as RequestStatus[], color: 'var(--accent)' },
+    { label: t('Completed'), statuses: ['completed'] as RequestStatus[], color: 'var(--ink)' },
+  ].map((group) => ({
+    ...group,
+    count: scoped.filter((r) => group.statuses.includes(r.status)).length,
+  }))
+  const deliveryStatusTotal = deliveryStatusGroups.reduce((sum, group) => sum + group.count, 0)
+  if (isShopkeeper) {
     return (
-      <div className="space-y-5">
-        <section className="panel-dark rounded-[1.75rem] p-6 text-white sm:p-8">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <p className="text-sm text-white/60">{t('Store Keeper workspace')}</p>
-            <LanguageSwitch />
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+          <p className="text-sm text-[var(--ink-soft)]">
+            {t('Record deliveries by item quantity. Financial details are hidden.')}
+          </p>
+          <LanguageSwitch />
+        </div>
+
+        <KpiCards profile={profile} requests={requests} scoped={scoped} labor={labor} loading={loading} />
+
+        <section className="rounded-[1.75rem] bg-white p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-2xl font-normal text-[var(--ink)]">{t('Deliveries by status')}</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {deliveryStatusTotal} {deliveryStatusTotal === 1 ? 'request' : 'requests'} in total
+              </p>
+            </div>
           </div>
-          <h1 className="mt-2 text-3xl font-black">{t('Delivery tracking')}</h1>
-          <p className="mt-2 text-sm text-white/70">{t('Record deliveries by item quantity. Financial details are hidden.')}</p>
-          <p className="mt-5 text-4xl font-black">{loading ? '–' : deliveries.filter((r) => r.status !== 'completed').length}</p>
-          <p className="text-xs text-white/60">{t('open delivery requests')}</p>
-        </section>
-        <section className="space-y-3">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-2xl font-normal text-[var(--ink)]">{t('Requests to receive')}</h2>
-            <span className="text-sm text-slate-500">{t('{n} total', { n: deliveries.length })}</span>
-          </div>
-          {loading && <p className="rounded-2xl bg-white p-6 text-sm text-slate-500">{t('Loading delivery requests…')}</p>}
-          {!loading && deliveries.length === 0 && (
-            <p className="rounded-[1.5rem] bg-white p-8 text-center text-sm text-slate-500">{t('No purchased requests are waiting for delivery.')}</p>
-          )}
-          {deliveries.map((request) => (
-            <Link
-              key={request.id}
-              to={`/requests/${request.id}`}
-              className="focus-ring block rounded-[1.5rem] bg-white p-5 transition-transform hover:-translate-y-0.5 sm:p-6"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs text-slate-500">{request.request_number} · {projectLabel(request)}</p>
-                  <h3 className="mt-1 text-lg font-bold text-[var(--ink)]">{request.title}</h3>
+          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {deliveryStatusGroups.map((group) => (
+              <Link
+                key={group.label}
+                to="/requests?status=done"
+                className="focus-ring rounded-2xl bg-[var(--canvas)] px-4 py-4 transition-transform hover:-translate-y-0.5"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: group.color }} />
+                  <p className="text-sm text-[var(--ink-soft)]">{group.label}</p>
                 </div>
-                <StatusBadge status={request.status} />
-              </div>
-              <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                {(request.items ?? []).map((item) => (
-                  <p key={item.id} className="rounded-xl bg-[var(--canvas)] px-3 py-2 text-sm text-[var(--ink-soft)]">
-                    <span className="font-semibold text-[var(--ink)]">{item.name}</span>
-                    <span className="ml-2">{Number(item.received_quantity ?? 0).toLocaleString()} / {Number(item.quantity).toLocaleString()} {item.unit}</span>
-                    {Number(item.quantity_remaining ?? item.quantity) > 0 && (
-                      <span className="ml-2 text-[var(--accent)]">
-                        · {t('{n} remaining', { n: Number(item.quantity_remaining ?? item.quantity).toLocaleString() })}
+                <p className="mt-3 text-3xl font-black text-[var(--ink)]">{loading ? '–' : group.count}</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {deliveryStatusTotal ? `${Math.round((group.count / deliveryStatusTotal) * 100)}%` : '0%'}
+                </p>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        <section className="rounded-[1.75rem] bg-white p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-2xl font-normal text-[var(--ink)]">{t('Awaiting you')}</h2>
+              <p className="mt-1 text-xs text-slate-500">{t('Store Keeper queue')}</p>
+            </div>
+            <span className="text-4xl font-medium text-[var(--ink)]">{loading ? '–' : openDeliveries.length}</span>
+          </div>
+          <div className="mt-5 space-y-3">
+            {loading && <p className="text-sm text-slate-500">{t('Loading delivery requests…')}</p>}
+            {!loading && deliveryView.length === 0 && (
+              <p className="rounded-[1.5rem] bg-[var(--canvas)] p-8 text-center text-sm text-slate-500">
+                {t('No purchased requests are waiting for delivery.')}
+              </p>
+            )}
+            {deliveryView.map((request) => (
+              <Link
+                key={request.id}
+                to={`/requests/${request.id}`}
+                className="focus-ring block rounded-[1.5rem] bg-[var(--canvas)] p-5 transition-transform hover:-translate-y-0.5 sm:p-6"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs text-slate-500">{request.request_number} · {projectLabel(request)}</p>
+                    <h3 className="mt-1 text-lg font-bold text-[var(--ink)]">{request.title}</h3>
+                  </div>
+                  <StatusBadge status={request.status} />
+                </div>
+                <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                  {(request.items ?? []).map((item) => (
+                    <p key={item.id} className="rounded-xl bg-white px-3 py-2 text-sm text-[var(--ink-soft)]">
+                      <span className="font-semibold text-[var(--ink)]">{item.name}</span>
+                      <span className="ml-2">
+                        {Number(item.received_quantity ?? 0).toLocaleString()} / {Number(item.quantity).toLocaleString()} {item.unit}
                       </span>
-                    )}
-                  </p>
-                ))}
-              </div>
-              <p className="mt-4 text-sm font-semibold text-[var(--accent)]">{t('Open delivery details →')}</p>
-            </Link>
-          ))}
+                      {Number(item.quantity_remaining ?? item.quantity) > 0 && (
+                        <span className="ml-2 text-[var(--accent)]">
+                          · {t('{n} remaining', { n: Number(item.quantity_remaining ?? item.quantity).toLocaleString() })}
+                        </span>
+                      )}
+                    </p>
+                  ))}
+                </div>
+                <p className="mt-4 text-sm font-semibold text-[var(--accent)]">{t('Open delivery details →')}</p>
+              </Link>
+            ))}
+          </div>
         </section>
       </div>
     )
   }
+
+  const priority = (
+    awaitingStatus
+      ? requests.filter((r) => r.status === awaitingStatus)
+      : scoped.filter((r) => !DONE.includes(r.status) && r.status !== 'rejected')
+  )
+    .slice()
+    .sort((a, b) => (a.required_date ?? '9999').localeCompare(b.required_date ?? '9999'))
 
   // ── Request volume for the selected range ──
   const today = startOfDay(new Date())

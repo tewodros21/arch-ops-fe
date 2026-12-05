@@ -29,10 +29,12 @@ interface Props {
   onClose: () => void
 }
 
+type NotifTab = 'all' | 'unread' | 'warning'
+
 export function NotificationsPanel({ items, onMarkRead, onMarkAllRead, onDismiss, onClose }: Props) {
   const navigate = useNavigate()
   const [closing, setClosing] = useState(false)
-  const [tab, setTab] = useState<'all' | 'unread'>('all')
+  const [tab, setTab] = useState<NotifTab>('all')
   const [leaving, setLeaving] = useState<Set<string>>(new Set())
 
   function close() {
@@ -70,11 +72,20 @@ export function NotificationsPanel({ items, onMarkRead, onMarkAllRead, onDismiss
   }
 
   const unread = items.filter((n) => !n.is_read).length
-  const visible = tab === 'unread' ? items.filter((n) => !n.is_read) : items
+  const warnings = items.filter((n) => n.kind === 'reminder')
+  const visible =
+    tab === 'unread' ? items.filter((n) => !n.is_read) : tab === 'warning' ? warnings : items
   const groups = [
     { label: 'Today', list: visible.filter((n) => isToday(new Date(n.created_at))) },
     { label: 'Earlier', list: visible.filter((n) => !isToday(new Date(n.created_at))) },
   ].filter((g) => g.list.length)
+  const emptyCopy =
+    tab === 'unread'
+      ? 'No unread notifications.'
+      : tab === 'warning'
+        ? 'No warning reminders right now.'
+        : 'New activity will show up here.'
+  const clearLabel = tab === 'unread' ? 'unread' : tab === 'warning' ? 'warnings' : 'all'
 
   return createPortal(
     <div className="app-shell fixed inset-0 z-50 !bg-transparent">
@@ -108,18 +119,21 @@ export function NotificationsPanel({ items, onMarkRead, onMarkAllRead, onDismiss
           </div>
 
           <div className="mt-5 flex items-center justify-between gap-2">
-            <div className="flex gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
               <button className="chip focus-ring !px-3.5 !py-1.5" aria-pressed={tab === 'all'} onClick={() => setTab('all')}>
                 All <span className="text-xs opacity-60">{items.length}</span>
               </button>
               <button className="chip focus-ring !px-3.5 !py-1.5" aria-pressed={tab === 'unread'} onClick={() => setTab('unread')}>
                 Unread <span className="text-xs opacity-60">{unread}</span>
               </button>
+              <button className="chip focus-ring !px-3.5 !py-1.5" aria-pressed={tab === 'warning'} onClick={() => setTab('warning')}>
+                Warning <span className="text-xs opacity-60">{warnings.length}</span>
+              </button>
             </div>
             <button
               onClick={onMarkAllRead}
               disabled={unread === 0}
-              className="focus-ring inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--canvas)] disabled:opacity-40"
+              className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--canvas)] disabled:opacity-40"
             >
               <CheckCheck size={15} />
               Mark all read
@@ -135,7 +149,7 @@ export function NotificationsPanel({ items, onMarkRead, onMarkAllRead, onDismiss
                 <BellOff size={26} />
               </span>
               <p className="text-xl font-bold text-[var(--ink)]">You're all caught up</p>
-              <p className="text-sm text-slate-500">{tab === 'unread' ? 'No unread notifications.' : 'New activity will show up here.'}</p>
+              <p className="text-sm text-slate-500">{emptyCopy}</p>
             </div>
           )}
 
@@ -180,14 +194,14 @@ export function NotificationsPanel({ items, onMarkRead, onMarkAllRead, onDismiss
         </div>
 
         {/* Footer */}
-        {items.length > 0 && (
+        {visible.length > 0 && (
           <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-black/[0.06] px-6 py-4">
             <p className="text-xs text-slate-400">Updates arrive live</p>
             <button
               onClick={() => dismiss(visible.map((n) => n.id))}
               className="focus-ring rounded-full px-4 py-2 text-sm font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"
             >
-              Clear {tab === 'unread' ? 'unread' : 'all'}
+              Clear {clearLabel}
             </button>
           </footer>
         )}
