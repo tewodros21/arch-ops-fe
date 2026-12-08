@@ -75,7 +75,7 @@ export function Account({ forcePasswordChange = false }: { forcePasswordChange?:
     setSavingPhoto(false)
     if (fileRef.current) fileRef.current.value = ''
     if (error) notify.error(`Could not upload your photo: ${error}`)
-    else notify.success(profile.avatar_url ? 'Profile photo updated' : 'Profile photo uploaded')
+    else notify.success(profile?.avatar_url ? 'Profile photo updated' : 'Profile photo uploaded')
   }
 
   async function onRemovePhoto() {
