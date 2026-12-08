@@ -172,7 +172,7 @@ export function RequestList() {
                   </div>
                   <p className="order-last col-span-2 truncate text-sm text-[var(--ink-soft)] lg:order-none lg:col-span-1">{projectLabel(r)}</p>
                   {!isShopkeeper && <div className="hidden min-w-0 items-center gap-2.5 lg:flex">
-                    {r.requester && <Avatar initials={r.requester.avatar_initials} index={r.requester.full_name.length} size={28} />}
+                    {r.requester && <Avatar initials={r.requester.avatar_initials} index={r.requester.full_name.length} size={28} src={r.requester.avatar_url} />}
                     <span className="truncate text-sm text-[var(--ink-soft)]">{r.requester?.full_name}</span>
                   </div>}
                   <p className="text-right text-base font-bold text-[var(--ink)]">

@@ -233,8 +233,16 @@ body {
 .marquee-track {
   animation: marquee 32s linear infinite;
 }
+@keyframes search-hint-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.search-hint-track {
+  animation: search-hint-marquee 14s linear infinite;
+}
 @media (prefers-reduced-motion: reduce) {
   .marquee-track { animation: none; }
+  .search-hint-track { animation: none; }
 }
 
 /* ── Toasts ── */

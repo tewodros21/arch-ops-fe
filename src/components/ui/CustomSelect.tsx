@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import { Check, ChevronDown } from 'lucide-react'
 
@@ -7,6 +8,8 @@ export interface SelectOption<T extends string = string> {
   label: string
   description?: string
   icon?: ReactNode
+  /** Soft tint for the closed button + menu row (e.g. audit action colors). */
+  tone?: { bg: string; fg: string }
 }
 
 interface CustomSelectProps<T extends string = string> {
@@ -35,22 +38,49 @@ export function CustomSelect<T extends string = string>({
   disabled = false,
 }: CustomSelectProps<T>) {
   const [open, setOpen] = useState(false)
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number } | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   const listboxId = useId()
 
   const selected = options.find((opt) => opt.value === value)
 
+  useLayoutEffect(() => {
+    if (!open || !buttonRef.current) {
+      setMenuPos(null)
+      return
+    }
+    function place() {
+      const rect = buttonRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const width = Math.max(rect.width, 192)
+      const left = Math.min(rect.left, window.innerWidth - width - 8)
+      setMenuPos({
+        top: rect.bottom + 6,
+        left: Math.max(8, left),
+        width,
+      })
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [open])
+
   useEffect(() => {
     if (!open) return
     function handleClickOutside(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
+      const target = e.target as Node
+      if (containerRef.current?.contains(target)) return
+      if (menuRef.current?.contains(target)) return
+      setOpen(false)
     }
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        setOpen(false)
-      }
+      if (e.key === 'Escape') setOpen(false)
     }
     document.addEventListener('mousedown', handleClickOutside)
     document.addEventListener('keydown', handleKeyDown)
@@ -60,14 +90,74 @@ export function CustomSelect<T extends string = string>({
     }
   }, [open])
 
+  const menu =
+    open && menuPos
+      ? createPortal(
+          <div
+            ref={menuRef}
+            id={listboxId}
+            role="listbox"
+            tabIndex={-1}
+            className={clsx(
+              'fixed z-[80] overflow-hidden rounded-2xl border border-black/10 bg-white p-1.5 shadow-[0_16px_36px_rgba(24,20,18,0.14)]',
+              menuClassName,
+            )}
+            style={{ top: menuPos.top, left: menuPos.left, minWidth: menuPos.width }}
+          >
+            <div className="max-h-60 space-y-0.5 overflow-y-auto">
+              {options.map((option) => {
+                const isSelected = option.value === value
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => {
+                      onChange(option.value)
+                      setOpen(false)
+                    }}
+                    className={clsx(
+                      'group flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors',
+                      !option.tone &&
+                        (isSelected
+                          ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
+                          : 'text-[var(--ink)] hover:bg-[var(--canvas)]'),
+                      option.tone && 'font-semibold hover:brightness-[0.97]',
+                    )}
+                    style={option.tone ? { background: option.tone.bg, color: option.tone.fg } : undefined}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 truncate">
+                        {option.icon && <span className="shrink-0">{option.icon}</span>}
+                        <span className="truncate">{option.label}</span>
+                      </div>
+                      {option.description && (
+                        <p className="mt-0.5 text-xs font-normal opacity-80">{option.description}</p>
+                      )}
+                    </div>
+                    {isSelected && (
+                      <Check size={16} className="shrink-0" style={option.tone ? { color: option.tone.fg } : undefined} />
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          </div>,
+          document.body,
+        )
+      : null
+
   return (
     <div ref={containerRef} className={clsx('relative', className)}>
       <button
+        ref={buttonRef}
         id={id}
         type="button"
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={open ? listboxId : undefined}
         aria-label={ariaLabel}
         onClick={() => setOpen((prev) => !prev)}
         className={clsx(
@@ -75,67 +165,26 @@ export function CustomSelect<T extends string = string>({
           open && 'border-[var(--ink)] bg-white ring-2 ring-[var(--ink)]/10',
           buttonClassName,
         )}
+        style={selected?.tone ? { background: selected.tone.bg, color: selected.tone.fg, borderColor: 'transparent' } : undefined}
       >
         <div className="flex min-w-0 items-center gap-2 truncate">
           {selected?.icon && <span className="shrink-0">{selected.icon}</span>}
-          <span className={clsx('truncate', !selected && 'text-slate-400')}>
+          <span className={clsx('truncate', selected?.tone && 'font-semibold', !selected && 'text-slate-400')}>
             {selected ? selected.label : placeholder}
           </span>
         </div>
         <ChevronDown
           size={16}
-          className={clsx('shrink-0 text-slate-400 transition-transform duration-200', open && 'rotate-180 text-[var(--ink)]')}
+          className={clsx(
+            'shrink-0 transition-transform duration-200',
+            selected?.tone ? 'opacity-70' : 'text-slate-400',
+            open && !selected?.tone && 'rotate-180 text-[var(--ink)]',
+            open && selected?.tone && 'rotate-180',
+          )}
+          style={selected?.tone ? { color: selected.tone.fg } : undefined}
         />
       </button>
-
-      {open && (
-        <div
-          id={listboxId}
-          role="listbox"
-          tabIndex={-1}
-          className={clsx(
-            'absolute left-0 top-full z-50 mt-1.5 w-full min-w-[12rem] overflow-hidden rounded-2xl border border-black/10 bg-white p-1.5 shadow-[0_16px_36px_rgba(24,20,18,0.14)]',
-            menuClassName,
-          )}
-        >
-          <div className="max-h-60 overflow-y-auto space-y-0.5">
-            {options.map((option) => {
-              const isSelected = option.value === value
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="option"
-                  aria-selected={isSelected}
-                  onClick={() => {
-                    onChange(option.value)
-                    setOpen(false)
-                  }}
-                  className={clsx(
-                    'group flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors',
-                    isSelected
-                      ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
-                      : 'text-[var(--ink)] hover:bg-[var(--canvas)]',
-                  )}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 truncate">
-                      {option.icon && <span className="shrink-0">{option.icon}</span>}
-                      <span className="truncate">{option.label}</span>
-                    </div>
-                    {option.description && (
-                      <p className="mt-0.5 text-xs text-slate-500 font-normal">
-                        {option.description}
-                      </p>
-                    )}
-                  </div>
-                  {isSelected && <Check size={16} className="shrink-0 text-[var(--accent)]" />}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      )}
+      {menu}
     </div>
   )
 }

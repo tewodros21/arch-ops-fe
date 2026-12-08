@@ -39,6 +39,12 @@ type Props = {
   className?: string
   inputClassName?: string
   optional?: boolean
+  /** Empty-state label. Defaults to mm/dd/yyyy. */
+  placeholder?: string
+  /** When false, hide the GC/ET control (use a shared switch nearby). Default true. */
+  showSwitch?: boolean
+  /** When false, hide the formatted date hint under the field. Default true. */
+  showHint?: boolean
 }
 
 function isoToday() {
@@ -103,22 +109,35 @@ function useOpenOnSingleClick(open: () => void, enableTyping: () => void) {
   }
 }
 
-export function CalendarDateField({ value, onChange, min, className, inputClassName, optional }: Props) {
+export function CalendarDateField({
+  value,
+  onChange,
+  min,
+  className,
+  inputClassName,
+  optional,
+  placeholder = 'mm/dd/yyyy',
+  showSwitch = true,
+  showHint = true,
+}: Props) {
   const { calendar, setCalendar } = useCalendarPreference()
   const minIso = min || undefined
   const parsed = parseCalendarDate(value)
   const ethValue = parsed ? toEthiopian(parsed) : null
 
   return (
-    <div className={clsx('space-y-2', className)}>
-      <div className="flex justify-end">
-        <CalendarSwitch calendar={calendar} onChange={setCalendar} />
-      </div>
+    <div className={clsx(showSwitch || (showHint && value) ? 'space-y-2' : undefined, className)}>
+      {showSwitch ? (
+        <div className="flex justify-end">
+          <CalendarSystemSwitch calendar={calendar} onChange={setCalendar} />
+        </div>
+      ) : null}
       {calendar === 'ethiopian' ? (
         <EthiopianPicker
           value={ethValue}
           minIso={minIso}
           optional={optional}
+          placeholder={placeholder}
           onChange={(eth) => onChange(ethiopianToIso(eth))}
           onClear={() => onChange('')}
           inputClassName={inputClassName}
@@ -129,19 +148,20 @@ export function CalendarDateField({ value, onChange, min, className, inputClassN
           parsed={parsed}
           minIso={minIso}
           optional={optional}
+          placeholder={placeholder}
           onChange={onChange}
           onClear={() => onChange('')}
           inputClassName={inputClassName}
         />
       )}
-      {value ? (
+      {showHint && value ? (
         <p className="text-xs text-[var(--ink-soft)]">{formatDateWithEthiopian(value, undefined, calendar)}</p>
       ) : null}
     </div>
   )
 }
 
-function CalendarSwitch({
+export function CalendarSystemSwitch({
   calendar,
   onChange,
 }: {
@@ -188,6 +208,7 @@ function FieldShell({
   typing,
   display,
   typed,
+  placeholder,
   onTypedChange,
   onCommit,
   onFieldClick,
@@ -202,6 +223,7 @@ function FieldShell({
   typing: boolean
   display: string
   typed: string
+  placeholder: string
   onTypedChange: (value: string) => void
   onCommit: () => void
   onFieldClick: () => void
@@ -213,13 +235,25 @@ function FieldShell({
 }) {
   return (
     <div ref={anchorRef} className="relative">
-      <CalendarDays size={18} className="pointer-events-none absolute top-1/2 left-4 z-[1] -translate-y-1/2 text-slate-400" />
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Open calendar"
+        aria-expanded={open}
+        className="absolute top-1/2 left-3 z-[1] -translate-y-1/2 rounded p-1 text-slate-400 hover:text-[var(--ink)]"
+        onMouseDown={(e) => {
+          e.preventDefault()
+          onToggleOpen()
+        }}
+      >
+        <CalendarDays size={16} />
+      </button>
       {typing ? (
         <input
           ref={inputRef}
           type="text"
           inputMode="numeric"
-          placeholder="mm/dd/yyyy"
+          placeholder={placeholder}
           value={typed}
           aria-invalid={invalid}
           aria-label={ariaLabel}
@@ -238,7 +272,7 @@ function FieldShell({
           }}
           className={clsx(
             inputClassName,
-            'border-transparent pl-11 pr-10 tabular-nums',
+            'border-transparent pl-11 pr-4 tabular-nums',
             invalid && '!border-[var(--accent)]',
           )}
         />
@@ -250,27 +284,14 @@ function FieldShell({
           onClick={onFieldClick}
           className={clsx(
             inputClassName,
-            'flex w-full items-center border-transparent pl-11 pr-10 text-left tabular-nums',
+            'flex w-full items-center border-transparent pl-11 pr-4 text-left tabular-nums',
             !display && 'text-slate-400',
             invalid && '!border-[var(--accent)]',
           )}
         >
-          {display || 'mm/dd/yyyy'}
+          {display || placeholder}
         </button>
       )}
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label="Open calendar"
-        aria-expanded={open}
-        className="absolute top-1/2 right-3 z-[1] -translate-y-1/2 rounded p-1 text-slate-400 hover:text-[var(--ink)]"
-        onMouseDown={(e) => {
-          e.preventDefault()
-          onToggleOpen()
-        }}
-      >
-        <CalendarDays size={16} />
-      </button>
     </div>
   )
 }
@@ -279,6 +300,7 @@ function EthiopianPicker({
   value,
   minIso,
   optional,
+  placeholder,
   onChange,
   onClear,
   inputClassName,
@@ -286,6 +308,7 @@ function EthiopianPicker({
   value: EthiopianDate | null
   minIso?: string
   optional?: boolean
+  placeholder: string
   onChange: (eth: EthiopianDate) => void
   onClear: () => void
   inputClassName?: string
@@ -537,6 +560,7 @@ function EthiopianPicker({
         typing={typing}
         display={typed}
         typed={typed}
+        placeholder={placeholder}
         onTypedChange={(next) => {
           setTyped(next)
           setInvalid(false)
@@ -550,7 +574,7 @@ function EthiopianPicker({
           setTyping(false)
           setOpen((v) => !v)
         }}
-        ariaLabel="Ethiopian date (mm/dd/yyyy)"
+        ariaLabel={placeholder}
       />
       {invalid ? (
         <p className="mt-1 text-xs font-medium text-[var(--accent)]">Enter a valid ET date as mm/dd/yyyy</p>
@@ -565,6 +589,7 @@ function GregorianPicker({
   parsed,
   minIso,
   optional,
+  placeholder,
   onChange,
   onClear,
   inputClassName,
@@ -573,6 +598,7 @@ function GregorianPicker({
   parsed: Date | null
   minIso?: string
   optional?: boolean
+  placeholder: string
   onChange: (iso: string) => void
   onClear: () => void
   inputClassName?: string
@@ -820,6 +846,7 @@ function GregorianPicker({
         typing={typing}
         display={typed}
         typed={typed}
+        placeholder={placeholder}
         onTypedChange={(next) => {
           setTyped(next)
           setInvalid(false)
@@ -833,7 +860,7 @@ function GregorianPicker({
           setTyping(false)
           setOpen((v) => !v)
         }}
-        ariaLabel="Gregorian date (mm/dd/yyyy)"
+        ariaLabel={placeholder}
       />
       {invalid ? (
         <p className="mt-1 text-xs font-medium text-[var(--accent)]">Enter a valid date as mm/dd/yyyy</p>

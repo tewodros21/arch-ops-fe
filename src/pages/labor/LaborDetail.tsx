@@ -145,7 +145,7 @@ export function LaborDetail() {
         <div className="mt-6 grid grid-cols-2 gap-4 border-t border-black/[0.06] pt-6 md:grid-cols-4">
           <Meta label="Requested by">
             <span className="flex items-center gap-2">
-              {l.requester && <Avatar initials={l.requester.avatar_initials} size={26} index={l.requester.full_name.length} />}
+              {l.requester && <Avatar initials={l.requester.avatar_initials} size={26} index={l.requester.full_name.length} src={l.requester.avatar_url} />}
               <span className="truncate">{l.requester?.full_name ?? '—'}</span>
             </span>
           </Meta>
@@ -327,7 +327,7 @@ export function LaborDetail() {
             <SectionTitle title="Requester" />
             {l.requester ? (
               <div className="flex items-center gap-3">
-                <Avatar initials={l.requester.avatar_initials} size={42} index={l.requester.full_name.length} />
+                <Avatar initials={l.requester.avatar_initials} size={42} index={l.requester.full_name.length} src={l.requester.avatar_url} />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-[var(--ink)]">{l.requester.full_name}</p>
                   <p className="truncate text-xs text-slate-500">

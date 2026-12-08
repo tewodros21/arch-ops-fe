@@ -183,8 +183,15 @@ export interface AuditQuery {
   limit?: number
   /** ISO timestamp, inclusive */
   since?: string
+  until?: string
   entity_type?: string
   entity_id?: string
+  actor?: string
+  /** Filter by actor role (finance, admin, ceo, …) */
+  role?: string
+  /** Exact action, or friendly groups: approved | labor */
+  action?: string
+  search?: string
   ascending?: boolean
 }
 
@@ -199,6 +206,10 @@ export interface Backend {
     signIn(email: string, password: string): Promise<Result>
     signOut(): Promise<void>
     updateMe(patch: Pick<ProfilePatch, 'full_name' | 'avatar_initials'>): Promise<Result<Profile>>
+    /** Multipart PNG/JPEG/WEBP upload for the signed-in user's profile photo */
+    uploadMyAvatar(file: File): Promise<Result<Profile>>
+    /** Clears the signed-in user's profile photo (initials remain) */
+    removeMyAvatar(): Promise<Result>
     /** The server verifies the current password first */
     changePassword(newPassword: string, currentPassword: string): Promise<Result>
     /** Emails a reset link; the reply is the same whether or not the account exists */

@@ -6,7 +6,7 @@ import { fetchTeam } from '@/services'
 import { useAuth } from '@/context/AuthContext'
 import { Avatar } from '@/components/ui'
 import { notify } from '@/lib/notify'
-import { USER_CREATED_EVENT } from '@/constants'
+import { PROFILE_UPDATED_EVENT, USER_CREATED_EVENT } from '@/constants'
 import { ROLE_LABELS, type Profile } from '@/types'
 import { useT } from '@/lib/i18n'
 import { navFor } from './nav'
@@ -68,9 +68,11 @@ function SidebarPanel({ collapsed, onToggle, onClose }: { collapsed: boolean; on
 
     void loadTeam()
     window.addEventListener(USER_CREATED_EVENT, loadTeam)
+    window.addEventListener(PROFILE_UPDATED_EVENT, loadTeam)
     return () => {
       active = false
       window.removeEventListener(USER_CREATED_EVENT, loadTeam)
+      window.removeEventListener(PROFILE_UPDATED_EVENT, loadTeam)
     }
   }, [teamExpanded])
 
@@ -153,15 +155,23 @@ function SidebarPanel({ collapsed, onToggle, onClose }: { collapsed: boolean; on
               </span>
             </button>
             <ul id="sidebar-team-members" className="space-y-3 px-2 pb-4">
-              {team.map((member, i) => (
-                <li key={member.id} className="flex items-center gap-3">
-                  <Avatar initials={member.avatar_initials} index={i} />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm text-white">{member.full_name}</p>
-                    <p className="truncate text-xs text-white/45">{ROLE_LABELS[member.role]}</p>
-                  </div>
-                </li>
-              ))}
+              {team.map((member, i) => {
+                const photo =
+                  member.id === profile.id ? (profile.avatar_url ?? member.avatar_url) : member.avatar_url
+                const initials =
+                  member.id === profile.id
+                    ? (profile.avatar_initials || member.avatar_initials)
+                    : member.avatar_initials
+                return (
+                  <li key={member.id} className="flex items-center gap-3">
+                    <Avatar initials={initials} index={i} src={photo} />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm text-white">{member.full_name}</p>
+                      <p className="truncate text-xs text-white/45">{ROLE_LABELS[member.role]}</p>
+                    </div>
+                  </li>
+                )
+              })}
             </ul>
           </>
         )}
@@ -184,7 +194,7 @@ function SidebarPanel({ collapsed, onToggle, onClose }: { collapsed: boolean; on
               !collapsed && 'flex-1',
             )}
           >
-            <Avatar initials={profile.avatar_initials} size={34} />
+            <Avatar initials={profile.avatar_initials} size={34} src={profile.avatar_url} />
             {!collapsed && (
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm text-white">{profile.full_name}</p>

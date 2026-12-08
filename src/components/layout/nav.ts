@@ -1,4 +1,4 @@
-import { FolderKanban, HardHat, History, LayoutGrid, Plus, Settings2, ShoppingCart, Store, UserPlus, type LucideIcon } from 'lucide-react'
+import { CircleUserRound, FolderKanban, HardHat, History, LayoutGrid, Plus, Settings2, ShoppingCart, Store, UserPlus, type LucideIcon } from 'lucide-react'
 import { NEW_LABOR_SEARCH, NEW_PROJECT_SEARCH, NEW_REQUEST_SEARCH, NEW_USER_SEARCH, NEW_VENDOR_SEARCH } from '@/constants'
 import { canCreatePurchaseRequest } from '@/lib/workflow'
 import type { Role } from '@/types'
@@ -20,6 +20,8 @@ export const NAV: NavEntry[] = [
   { to: '/admin/projects', label: 'Projects', short: 'Projects', icon: FolderKanban, roles: ['ceo'] },
   { to: '/audit', label: 'Audit Log', short: 'Audit', icon: History, roles: ['admin', 'ceo'] },
   { to: '/admin', label: 'Admin', short: 'Admin', icon: Settings2, roles: ['admin'] },
+  // Same as mobile More menu: every role gets Account in the nav list
+  { to: '/account', label: 'Account', short: 'Account', icon: CircleUserRound, roles: null },
 ]
 
 export function navFor(role: Role) {

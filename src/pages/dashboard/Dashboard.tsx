@@ -509,7 +509,7 @@ function RequestCard({ request: r, calendar }: { request: PurchaseRequest; calen
         </p>
         {r.requester && (
           <div className="mt-3 flex items-center gap-3">
-            <Avatar initials={r.requester.avatar_initials} size={34} index={r.requester.full_name.length} />
+            <Avatar initials={r.requester.avatar_initials} size={34} index={r.requester.full_name.length} src={r.requester.avatar_url} />
             <div className="min-w-0">
               <p className="truncate text-sm">{r.requester.full_name}</p>
               <p className={clsx('truncate text-xs', dark ? 'text-white/50' : 'text-slate-500')}>{ROLE_LABELS[r.requester.role]}</p>

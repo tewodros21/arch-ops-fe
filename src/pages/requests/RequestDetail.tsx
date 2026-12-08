@@ -26,7 +26,8 @@ import {
   PURCHASE_SAVED_EVENT,
   type PurchaseUnavailable,
 } from '@/services/requests'
-import { ATTACHMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS, ROLE_LABELS, type Approval, type ApprovalStage, type AttachmentType, type PurchaseAttachment, type PurchaseRequest } from '@/types'
+import { fetchPurchaseHistory } from '@/services/audit'
+import { ATTACHMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS, ROLE_LABELS, type Approval, type ApprovalStage, type AttachmentType, type AuditEvent, type PurchaseAttachment, type PurchaseRequest } from '@/types'
 import { useCalendarPreference } from '@/hooks/useCalendarPreference'
 import { formatCurrency, formatDateWithEthiopian } from '@/utils'
 
@@ -53,19 +54,22 @@ export function RequestDetail() {
   const [uploadBusy, setUploadBusy] = useState(false)
   const [paymentReceipt, setPaymentReceipt] = useState<File | null>(null)
   const [paymentReceiptBusy, setPaymentReceiptBusy] = useState(false)
+  const [history, setHistory] = useState<AuditEvent[]>([])
 
   async function load() {
     if (!id) {
       setRequest(null)
       setUnavailable('missing')
       setUnavailableMessage(null)
+      setHistory([])
       setLoading(false)
       return
     }
-    const result = await loadPurchaseRequest(id)
+    const [result, events] = await Promise.all([loadPurchaseRequest(id), fetchPurchaseHistory(id)])
     setRequest(result.data)
     setUnavailable(result.unavailable)
     setUnavailableMessage(result.message)
+    setHistory(events)
     setLoading(false)
   }
 
@@ -471,7 +475,7 @@ export function RequestDetail() {
         {!isShopkeeper && <div className="mt-6 grid grid-cols-2 gap-4 border-t border-black/[0.06] pt-6 md:grid-cols-4">
           <Meta label="Requester">
             <span className="flex items-center gap-2">
-              {req.requester && <Avatar initials={req.requester.avatar_initials} size={26} />}
+              {req.requester && <Avatar initials={req.requester.avatar_initials} size={26} src={req.requester.avatar_url} />}
               <span className="truncate">{req.requester?.full_name}</span>
             </span>
           </Meta>
@@ -1019,6 +1023,39 @@ export function RequestDetail() {
               <Button onClick={handleComplete} loading={busy === 'complete'} className="w-full">
                 {t('Mark as completed')}
               </Button>
+            </section>
+          )}
+
+          {!isShopkeeper && (
+            <section className="rounded-[1.75rem] bg-white p-6">
+              <SectionTitle title="Activity history" />
+              {history.length === 0 ? (
+                <p className="text-sm text-slate-500">No audit events for this request yet.</p>
+              ) : (
+                <ol className="space-y-4">
+                  {history.map((event) => (
+                    <li key={event.id} className="flex gap-3">
+                      <Avatar
+                        initials={event.actor?.avatar_initials ?? 'SY'}
+                        size={32}
+                        src={event.actor?.avatar_url}
+                        index={event.actor?.full_name.length}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-[var(--ink)]">{event.actor?.full_name ?? 'System'}</p>
+                        <p className="text-sm text-slate-500">{event.description}</p>
+                        <p className="mt-1 text-xs text-slate-400">{format(new Date(event.created_at), 'MMM d, yyyy · h:mm a')}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              <Link
+                to={`/audit?entity_type=purchase_request&entity_id=${req.id}`}
+                className="mt-4 inline-block text-xs font-semibold text-[var(--ink)] underline underline-offset-2"
+              >
+                Open in Audit log
+              </Link>
             </section>
           )}
 

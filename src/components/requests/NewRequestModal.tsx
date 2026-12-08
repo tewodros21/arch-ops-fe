@@ -1039,14 +1039,14 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
           </Field>
 
           <Field label="Reason for material" optional>
-            <textarea
-              value={form.description}
-              onChange={(e) => update('description', e.target.value)}
-              rows={3}
+              <textarea
+                value={form.description}
+                onChange={(e) => update('description', e.target.value)}
+                rows={3}
               placeholder="Why is this material needed?"
-              className={clsx(inputClass, 'resize-none border-transparent')}
-            />
-          </Field>
+                className={clsx(inputClass, 'resize-none border-transparent')}
+              />
+            </Field>
         </>
       )}
 
@@ -1066,7 +1066,7 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
           {(multiProject ? selectedProjects : [null]).map((group) => {
             const groupId = group?.id ?? form.project_ids[0] ?? ''
             const rows = items.map((r, i) => ({ r, i })).filter(({ r }) => !multiProject || projectOf(r) === groupId)
-            return (
+              return (
               <section key={groupId || 'single'} className={clsx('space-y-3', multiProject && 'rounded-[1.75rem] bg-[var(--canvas)]/60 p-3')}>
                 {group && (
                   <div className="flex items-center justify-between gap-2 px-1">
@@ -1081,88 +1081,88 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                   const invalid = showErrors && step === 1 && itemStarted(r) && (!r.name.trim() || !(Number(r.quantity) > 0) || !(Number(r.unit_price) > 0))
                   return (
                     <div key={i} className={clsx('rounded-[1.5rem] border bg-white p-4', invalid ? 'border-[var(--accent)]' : 'border-black/10')}>
-                      <div className="mb-3 flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-2 text-sm font-semibold text-[var(--ink)]">
-                          <Package size={15} className="text-slate-400" />
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 text-sm font-semibold text-[var(--ink)]">
+                      <Package size={15} className="text-slate-400" />
                           Material {n + 1}
-                        </span>
-                        <span className="flex items-center gap-2">
-                          {lineTotal(r) > 0 && <span className="text-sm font-bold text-[var(--ink)]">{money(lineTotal(r))}</span>}
-                          {items.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setTouched(true)
+                    </span>
+                    <span className="flex items-center gap-2">
+                      {lineTotal(r) > 0 && <span className="text-sm font-bold text-[var(--ink)]">{money(lineTotal(r))}</span>}
+                      {items.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTouched(true)
                                 setItems((all) => all.filter((_, idx) => idx !== i))
-                              }}
+                          }}
                               aria-label={`Remove material ${n + 1}${group ? ` for ${group.name}` : ''}`}
-                              className="focus-ring rounded-full p-1.5 text-slate-400 transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          )}
-                        </span>
-                      </div>
-                      <input
+                          className="focus-ring rounded-full p-1.5 text-slate-400 transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      )}
+                    </span>
+                  </div>
+                  <input
                         id={`request-material-name-${i}`}
-                        value={r.name}
-                        onChange={(e) => updateItem(i, { name: e.target.value })}
+                    value={r.name}
+                    onChange={(e) => updateItem(i, { name: e.target.value })}
                         placeholder="Material type, e.g. Board"
                         aria-label={`Material ${n + 1} type`}
-                        className={clsx(inputClass, 'border-transparent')}
-                      />
-                      <div className="mt-2 grid grid-cols-3 gap-2">
-                        <input
+                    className={clsx(inputClass, 'border-transparent')}
+                  />
+                  <div className="mt-2 grid grid-cols-3 gap-2">
+                    <input
                           id={`request-material-qty-${i}`}
-                          type="number"
-                          inputMode="decimal"
-                          min="0"
-                          step="any"
-                          value={r.quantity}
-                          onChange={(e) => updateItem(i, { quantity: e.target.value })}
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="any"
+                      value={r.quantity}
+                      onChange={(e) => updateItem(i, { quantity: e.target.value })}
                           placeholder="Quantity"
                           aria-label={`Material ${n + 1} quantity`}
-                          className={clsx(inputClass, 'border-transparent')}
-                        />
-                        <input
-                          list="item-units"
-                          value={r.unit}
-                          onChange={(e) => updateItem(i, { unit: e.target.value })}
-                          placeholder="Unit"
+                      className={clsx(inputClass, 'border-transparent')}
+                    />
+                    <input
+                      list="item-units"
+                      value={r.unit}
+                      onChange={(e) => updateItem(i, { unit: e.target.value })}
+                      placeholder="Unit"
                           aria-label={`Material ${n + 1} unit`}
-                          className={clsx(inputClass, 'border-transparent')}
-                        />
-                        <input
+                      className={clsx(inputClass, 'border-transparent')}
+                    />
+                    <input
                           id={`request-material-price-${i}`}
-                          type="number"
-                          inputMode="decimal"
-                          min="0"
-                          step="0.01"
-                          value={r.unit_price}
-                          onChange={(e) => updateItem(i, { unit_price: e.target.value })}
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="0.01"
+                      value={r.unit_price}
+                      onChange={(e) => updateItem(i, { unit_price: e.target.value })}
                           placeholder="Price per piece"
                           aria-label={`Material ${n + 1} price per piece`}
                           className={clsx(inputClass, invalid && !(Number(r.unit_price) > 0) ? 'border-[var(--accent)]' : 'border-transparent')}
-                        />
-                      </div>
-                      <input
-                        value={r.description}
-                        onChange={(e) => updateItem(i, { description: e.target.value })}
-                        placeholder="Specs or notes (optional)"
+                    />
+                  </div>
+                  <input
+                    value={r.description}
+                    onChange={(e) => updateItem(i, { description: e.target.value })}
+                    placeholder="Specs or notes (optional)"
                         aria-label={`Material ${n + 1} notes`}
-                        className={clsx(inputClass, 'mt-2 border-transparent')}
-                      />
-                    </div>
-                  )
-                })}
-                <button
-                  type="button"
+                    className={clsx(inputClass, 'mt-2 border-transparent')}
+                  />
+                </div>
+              )
+            })}
+          <button
+            type="button"
                   onClick={() => addItem(groupId)}
-                  className="focus-ring flex w-full items-center justify-center gap-2 rounded-[1.5rem] border-2 border-dashed border-black/10 py-4 text-sm font-medium text-[var(--ink)] transition-colors hover:border-black/30"
-                >
-                  <Plus size={16} />
+            className="focus-ring flex w-full items-center justify-center gap-2 rounded-[1.5rem] border-2 border-dashed border-black/10 py-4 text-sm font-medium text-[var(--ink)] transition-colors hover:border-black/30"
+          >
+            <Plus size={16} />
                   {group ? `Add material for ${group.name}` : 'Add another material'}
-                </button>
+          </button>
               </section>
             )
           })}
@@ -1214,17 +1214,17 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
             )}
             <button type="button" onClick={() => setStep(1)} className="mt-2 text-xs font-semibold text-[var(--ink)] underline underline-offset-2">
               Change materials or prices
-            </button>
-          </div>
+                  </button>
+              </div>
 
           <Field label="Needed by" optional>
             <CalendarDateField
-              value={form.required_date}
-              min={format(new Date(), 'yyyy-MM-dd')}
+                value={form.required_date}
+                min={format(new Date(), 'yyyy-MM-dd')}
               optional
               inputClassName={clsx(inputClass)}
               onChange={(next) => update('required_date', next)}
-            />
+              />
           </Field>
 
           <Field label="Extra notes for reviewers" optional>
@@ -1265,36 +1265,36 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                     <span className="shrink-0 text-sm font-semibold text-[var(--ink)]">{money(itemsTotal)}</span>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Field label="Supplier or company name">
                       <SupplierNameField
                         id={`supplier-name-${primaryProjectId}`}
                         value={supplier.supplier_name}
                         onChange={(value) => updateSupplier(primaryProjectId, 'supplier_name', value)}
                         onSelect={(suggestion) => applySupplierSuggestion(primaryProjectId, suggestion)}
-                        placeholder="Supplier or company name"
+                placeholder="Supplier or company name"
                         aria-label="Supplier or company name"
-                      />
-                    </Field>
+              />
+            </Field>
                     <Field label="Supplier address">
-                      <input
+              <input
                         id={`supplier-address-${primaryProjectId}`}
                         value={supplier.supplier_address}
                         onChange={(e) => updateSupplier(primaryProjectId, 'supplier_address', e.target.value)}
-                        placeholder="City, site, or address"
-                        className={clsx(inputClass, 'border-transparent')}
-                      />
-                    </Field>
+                placeholder="City, site, or address"
+                className={clsx(inputClass, 'border-transparent')}
+              />
+            </Field>
                     <Field label="Supplier contact phone">
-                      <input
+            <input
                         id={`supplier-phone-${primaryProjectId}`}
                         type="tel"
                         value={supplier.supplier_phone}
                         onChange={(e) => updateSupplier(primaryProjectId, 'supplier_phone', e.target.value)}
                         placeholder="Supplier phone number"
-                        className={clsx(inputClass, 'border-transparent')}
-                      />
-                    </Field>
+              className={clsx(inputClass, 'border-transparent')}
+            />
+          </Field>
                   </div>
 
                   <div className="space-y-3 border-t border-black/[0.06] pt-3">
@@ -1335,32 +1335,32 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                           highlightId === 'payment-method' && 'ring-2 ring-[var(--accent)]',
                         )}
                       >
-                        {(Object.keys(PAYMENT_METHOD_LABELS) as SupplierPaymentMethod[]).map((method) => {
+              {(Object.keys(PAYMENT_METHOD_LABELS) as SupplierPaymentMethod[]).map((method) => {
                           const active = currentMethod === method
-                          return (
-                            <button
-                              key={method}
-                              type="button"
-                              aria-pressed={active}
+                return (
+                  <button
+                    key={method}
+                    type="button"
+                    aria-pressed={active}
                               onClick={() => {
                                 const newAccounts = active ? [{ ...EMPTY_ACCOUNT }] : method === 'telebirr' ? [currentAccounts[0] ?? { ...EMPTY_ACCOUNT }] : currentAccounts
                                 updateSupplier(primaryProjectId, 'payment_method', active ? '' : method)
                                 updateSupplier(primaryProjectId, 'payment_accounts', newAccounts)
                               }}
-                              className={clsx(
-                                'focus-ring rounded-2xl border px-4 py-3 text-sm font-medium transition-colors',
-                                active ? 'border-[var(--ink)] bg-[var(--ink)] text-white' : 'border-black/10 text-[var(--ink)] hover:border-black/30',
-                              )}
-                            >
-                              {PAYMENT_METHOD_LABELS[method]}
-                            </button>
-                          )
-                        })}
-                      </div>
+                    className={clsx(
+                      'focus-ring rounded-2xl border px-4 py-3 text-sm font-medium transition-colors',
+                      active ? 'border-[var(--ink)] bg-[var(--ink)] text-white' : 'border-black/10 text-[var(--ink)] hover:border-black/30',
+                    )}
+                  >
+                    {PAYMENT_METHOD_LABELS[method]}
+                  </button>
+                )
+              })}
+            </div>
 
                       {currentMethod === 'telebirr' && (
                         <div className="mt-3 space-y-2">
-                          <input
+                  <input
                             id="account-number-0"
                             value={currentAccounts[0]?.account_number ?? ''}
                             onChange={(e) =>
@@ -1380,8 +1380,8 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                             onChange={(e) => updateSupplierAccount(primaryProjectId, 0, { account_holder_name: e.target.value })}
                             placeholder="Account holder name"
                             aria-label="Account holder name"
-                            className={clsx(inputClass, 'border-transparent')}
-                          />
+                    className={clsx(inputClass, 'border-transparent')}
+                  />
                         </div>
                       )}
 
@@ -1403,7 +1403,7 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                                 )}
                               </div>
                               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                <input
+                <input
                                   id={`bank-name-${index}`}
                                   value={account.bank_name}
                                   onChange={(e) => updateSupplierAccount(primaryProjectId, index, { bank_name: e.target.value })}
@@ -1415,11 +1415,11 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                                   id={`account-number-${index}`}
                                   value={account.account_number}
                                   onChange={(e) => updateSupplierAccount(primaryProjectId, index, { account_number: e.target.value })}
-                                  inputMode="numeric"
+                  inputMode="numeric"
                                   placeholder="Account number"
                                   aria-label={`Account number ${index + 1}`}
-                                  className={clsx(inputClass, err(3, !!paymentError) ? 'border-[var(--accent)]' : 'border-transparent')}
-                                />
+                  className={clsx(inputClass, err(3, !!paymentError) ? 'border-[var(--accent)]' : 'border-transparent')}
+                />
                                 <input
                                   value={account.account_holder_name}
                                   onChange={(e) => updateSupplierAccount(primaryProjectId, index, { account_holder_name: e.target.value })}
@@ -1446,11 +1446,11 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                             <Plus size={16} />
                             Add another account
                           </button>
-                        </div>
-                      )}
-                      {err(3, !!paymentError) && <p className="mt-2 text-xs font-medium text-[var(--accent)]">{paymentError}</p>}
+              </div>
+            )}
+            {err(3, !!paymentError) && <p className="mt-2 text-xs font-medium text-[var(--accent)]">{paymentError}</p>}
                       <p className="mt-2 text-xs text-slate-500">Only Finance, Admin, and the requester can see payment details. Add every bank account the supplier uses.</p>
-                    </Field>
+          </Field>
                   </div>
 
                   <div className="pt-2">
@@ -1518,17 +1518,17 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                     </div>
 
                     {existingProformas[project.id] && (
-                      <p className="rounded-2xl bg-[var(--canvas)] px-4 py-3 text-sm text-[var(--ink-soft)]">
+            <p className="rounded-2xl bg-[var(--canvas)] px-4 py-3 text-sm text-[var(--ink-soft)]">
                         Attached Proforma: <span className="font-semibold text-[var(--ink)]">{existingProformas[project.id]}</span>
-                      </p>
-                    )}
+            </p>
+          )}
                     <Field label={`Proforma for ${project.name}`}>
                       <DropZone
                         id={`proforma-${project.id}`}
                         highlighted={highlightId === `proforma-${project.id}`}
                         file={proformaFiles[project.id] ?? null}
                         onFile={(file) => {
-                          setTouched(true)
+            setTouched(true)
                           setProformaFiles((current) => ({ ...current, [project.id]: file }))
                         }}
                       />

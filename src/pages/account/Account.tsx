@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
 import { Avatar, Button, PageHeader } from '@/components/ui'
@@ -6,16 +6,23 @@ import { Field } from '@/components/admin/FormModal'
 import { useAuth } from '@/context/AuthContext'
 import { notify } from '@/lib/notify'
 import { PasswordChangeForm } from '@/components/account/PasswordChangeForm'
-import { updateMyName } from '@/services'
+import { removeMyAvatar, updateMyName, uploadMyAvatar } from '@/services'
+import { PROFILE_UPDATED_EVENT } from '@/constants'
 import { getInitials } from '@/utils'
 import { focusFormField } from '@/lib/focusField'
 import { ROLE_LABELS } from '@/types'
 
+function notifyProfileLists() {
+  window.dispatchEvent(new Event(PROFILE_UPDATED_EVENT))
+}
+
 export function Account({ forcePasswordChange = false }: { forcePasswordChange?: boolean }) {
   const { profile, refreshProfile, signOut } = useAuth()
   const navigate = useNavigate()
+  const fileRef = useRef<HTMLInputElement>(null)
   const [name, setName] = useState(profile?.full_name ?? '')
   const [savingName, setSavingName] = useState(false)
+  const [savingPhoto, setSavingPhoto] = useState(false)
 
   if (!profile) return null
 
@@ -49,6 +56,40 @@ export function Account({ forcePasswordChange = false }: { forcePasswordChange?:
     else notify.success('Your name was updated')
   }
 
+  async function onPickPhoto(file: File | undefined) {
+    if (!file) return
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      notify.warning('Use a PNG, JPEG, or WEBP image')
+      return
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      notify.warning('Keep the photo under 2 MB')
+      return
+    }
+    setSavingPhoto(true)
+    const { error } = await uploadMyAvatar(file)
+    if (!error) {
+      await refreshProfile()
+      notifyProfileLists()
+    }
+    setSavingPhoto(false)
+    if (fileRef.current) fileRef.current.value = ''
+    if (error) notify.error(`Could not upload your photo: ${error}`)
+    else notify.success(profile.avatar_url ? 'Profile photo updated' : 'Profile photo uploaded')
+  }
+
+  async function onRemovePhoto() {
+    setSavingPhoto(true)
+    const { error } = await removeMyAvatar()
+    if (!error) {
+      await refreshProfile()
+      notifyProfileLists()
+    }
+    setSavingPhoto(false)
+    if (error) notify.error(`Could not remove your photo: ${error}`)
+    else notify.success('Profile photo removed')
+  }
+
   async function handleSignOut() {
     navigate('/', { replace: true })
     await signOut()
@@ -62,11 +103,39 @@ export function Account({ forcePasswordChange = false }: { forcePasswordChange?:
       {/* ── Hero ── */}
       <section className="rounded-[1.75rem] bg-white p-6 sm:p-8">
         <div className="flex flex-wrap items-center gap-5">
-          <Avatar initials={profile.avatar_initials} size={72} />
+          <Avatar initials={profile.avatar_initials} size={72} src={profile.avatar_url} />
           <div className="min-w-0 flex-1">
             <span className="rounded-full bg-[var(--ink)] px-3 py-1 text-xs font-semibold text-white">{ROLE_LABELS[profile.role]}</span>
             <h2 className="mt-2 text-[clamp(1.75rem,3.5vw,2.5rem)] leading-[1.05] font-black tracking-[-0.03em] break-words text-[var(--ink)]">{profile.full_name}</h2>
             <p className="mt-1 truncate text-sm text-[var(--ink-soft)]">{profile.email}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="sr-only"
+                onChange={(e) => void onPickPhoto(e.target.files?.[0])}
+              />
+              <Button
+                type="button"
+                loading={savingPhoto}
+                onClick={() => fileRef.current?.click()}
+                className="!h-10 !px-4"
+              >
+                {profile.avatar_url ? 'Change photo' : 'Upload photo'}
+              </Button>
+              {profile.avatar_url ? (
+                <Button
+                  type="button"
+                  disabled={savingPhoto}
+                  onClick={() => void onRemovePhoto()}
+                  className="!h-10 !px-4 !bg-transparent !text-[var(--ink)] border border-black/10 hover:!bg-black/[0.04]"
+                >
+                  Remove photo
+                </Button>
+              ) : null}
+            </div>
+            <p className="mt-2 text-xs text-[var(--ink-soft)]">PNG, JPEG or WEBP up to 2 MB. Initials show when no photo is set.</p>
           </div>
         </div>
         <div className="mt-6 grid grid-cols-2 gap-4 border-t border-black/[0.06] pt-6 md:grid-cols-3">

@@ -69,6 +69,14 @@ export const djangoBackend: Backend = {
 
     updateMe: (patch) => http.patch<Profile>('/auth/me/', patch),
 
+    uploadMyAvatar(file) {
+      const form = new FormData()
+      form.append('file', file)
+      return http.upload<Profile>('/auth/me/avatar/', form)
+    },
+
+    removeMyAvatar: () => done(http.delete('/auth/me/avatar/')),
+
     changePassword: (newPassword, currentPassword) =>
       done(http.post('/auth/change-password/', { current_password: currentPassword, new_password: newPassword })),
 
@@ -192,7 +200,17 @@ export const djangoBackend: Backend = {
     list: (q = {}) =>
       list<AuditEvent>(
         '/audit-events/',
-        { ordering: q.ascending ? 'created_at' : '-created_at', since: q.since, entity_type: q.entity_type, entity_id: q.entity_id },
+        {
+          ordering: q.ascending ? 'created_at' : '-created_at',
+          since: q.since,
+          until: q.until,
+          entity_type: q.entity_type,
+          entity_id: q.entity_id,
+          actor: q.actor,
+          role: q.role,
+          action: q.action,
+          search: q.search,
+        },
         q.limit,
       ),
   },

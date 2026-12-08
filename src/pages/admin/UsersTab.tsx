@@ -4,7 +4,7 @@ import { Pencil, Plus, Power, Search, Trash2, UserCog, UserPlus, Users } from 'l
 import { Avatar, CustomSelect, useConfirm } from '@/components/ui'
 import { Field, FormModal } from '@/components/admin/FormModal'
 import { ProjectAssignmentField } from '@/components/admin/UserFormModal'
-import { NEW_USER_SEARCH, USER_CREATED_EVENT } from '@/constants'
+import { NEW_USER_SEARCH, PROFILE_UPDATED_EVENT, USER_CREATED_EVENT } from '@/constants'
 import { useAuth } from '@/context/AuthContext'
 import { notify } from '@/lib/notify'
 import { focusFormField } from '@/lib/focusField'
@@ -44,7 +44,11 @@ export function UsersTab() {
     load()
     // The Add user modal lives in the layout; reload when it creates someone
     window.addEventListener(USER_CREATED_EVENT, load)
-    return () => window.removeEventListener(USER_CREATED_EVENT, load)
+    window.addEventListener(PROFILE_UPDATED_EVENT, load)
+    return () => {
+      window.removeEventListener(USER_CREATED_EVENT, load)
+      window.removeEventListener(PROFILE_UPDATED_EVENT, load)
+    }
   }, [])
 
   const q = query.trim().toLowerCase()
@@ -155,7 +159,7 @@ export function UsersTab() {
           {filtered.map((p, i) => (
             <li key={p.id} className="flex items-center gap-3 rounded-2xl px-3 py-3 transition-colors hover:bg-[var(--canvas)] md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_auto_auto] md:gap-4">
               <div className="flex min-w-0 flex-1 items-center gap-3">
-                <Avatar initials={p.avatar_initials} index={i} size={40} />
+                <Avatar initials={p.avatar_initials} index={i} size={40} src={p.avatar_url} />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-[var(--ink)]">{p.full_name}</p>
                   <p className="truncate text-xs text-slate-500">{p.email}</p>

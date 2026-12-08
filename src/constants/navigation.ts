@@ -27,5 +27,7 @@ export const LABOR_CREATED_EVENT = 'labor-request-created'
 export const PROJECT_CREATED_EVENT = 'project-created'
 export const DEPARTMENT_CREATED_EVENT = 'department-created'
 export const USER_CREATED_EVENT = 'user-created'
+/** Fired after the signed-in user updates their profile photo (or name that should refresh team lists). */
+export const PROFILE_UPDATED_EVENT = 'profile-updated'
 export const SITE_EMPLOYEE_CREATED_EVENT = 'site-employee-created'
 export const VENDOR_CREATED_EVENT = 'vendor-created'

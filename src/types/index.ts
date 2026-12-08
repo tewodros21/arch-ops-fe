@@ -29,6 +29,8 @@ export interface Profile {
   assigned_project_ids?: string[]
   is_active: boolean
   avatar_initials: string
+  /** Signed photo URL when the user uploaded one; null keeps initials */
+  avatar_url: string | null
   /** Admin-created accounts must set their own password before using the app */
   must_change_password: boolean
   has_all_projects: boolean
