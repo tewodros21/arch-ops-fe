@@ -14,8 +14,6 @@ import {
   LaborDetail,
   Admin,
   Account,
-  Vendors,
-  VendorDetail,
   Messages,
 } from '@/pages'
 
@@ -39,8 +37,6 @@ export function AppRoutes() {
         <Route path="/requests/:id" element={<RequestDetail />} />
         <Route path="/labor" element={<LaborList />} />
         <Route path="/labor/:id" element={<LaborDetail />} />
-        <Route path="/vendors" element={<Vendors />} />
-        <Route path="/vendors/:id" element={<VendorDetail />} />
         <Route path="/admin" element={<Admin />} />
         <Route path="/admin/:tab" element={<Admin />} />
         <Route path="/messages" element={<Messages />} />

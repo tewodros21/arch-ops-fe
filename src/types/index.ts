@@ -70,18 +70,6 @@ export interface SiteEmployee {
   updated_at: string
 }
 
-export interface Vendor {
-  id: string
-  name: string
-  contact_person: string | null
-  phone: string | null
-  email: string | null
-  services: string | null
-  address?: string | null
-  is_active?: boolean
-  created_at?: string
-}
-
 export interface PurchaseItem {
   id: string
   purchase_request_id: string
@@ -94,18 +82,6 @@ export interface PurchaseItem {
   estimated_unit_price?: number | null
   received_quantity?: number
   quantity_remaining?: number
-}
-
-export interface VendorQuotation {
-  id: string
-  purchase_request_id: string
-  vendor_id: string
-  vendor?: Vendor
-  amount: number
-  notes: string | null
-  valid_until?: string | null
-  is_selected: boolean
-  created_at: string
 }
 
 export interface Approval {
@@ -233,7 +209,6 @@ export interface PurchaseRequest {
   created_at?: string
   updated_at?: string
   items?: PurchaseItem[]
-  quotations?: VendorQuotation[]
   approvals?: Approval[]
   attachments?: PurchaseAttachment[]
 }

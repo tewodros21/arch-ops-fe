@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { backend, type ApiError } from '@/api'
+import { clearPendingProfilePhoto } from '@/lib/firstLoginSetup'
 import type { Profile } from '@/types'
 
 interface AuthState {
@@ -49,6 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function signOut() {
+    clearPendingProfilePhoto()
     await backend.auth.signOut()
     setProfile(null)
   }

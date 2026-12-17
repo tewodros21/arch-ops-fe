@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Copy, RefreshCw, UserPlus } from 'lucide-react'
+import clsx from 'clsx'
+import { Building2, Check, Copy, RefreshCw, Search, UserPlus, X } from 'lucide-react'
 import { CustomSelect } from '@/components/ui'
 import { notify } from '@/lib/notify'
 import { focusFormField } from '@/lib/focusField'
@@ -166,11 +167,27 @@ export function ProjectAssignmentField({
   selected: string[]
   onChange: (ids: string[]) => void
 }) {
+  const [projectQuery, setProjectQuery] = useState('')
+  const projectSearch = projectQuery.trim().toLowerCase()
+  const selectedProjects = selected
+    .map((id) => projects.find((p) => p.id === id))
+    .filter((p): p is Project => !!p)
+  const filteredProjects = projectSearch
+    ? projects.filter((p) => {
+        const haystack = [p.name, p.code, p.location, p.client_name].filter(Boolean).join(' ').toLowerCase()
+        return haystack.includes(projectSearch)
+      })
+    : []
+
+  function toggleProject(id: string) {
+    onChange(selected.includes(id) ? selected.filter((p) => p !== id) : [...selected, id])
+  }
+
   return (
     <Field
       label="Project Manager assignments"
       htmlFor="u-projects"
-      hint={enabled ? 'Choose the project(s) this manager will review.' : 'Set the role to Project Manager above to assign review projects.'}
+      hint={enabled ? undefined : 'Set the role to Project Manager above to assign review projects.'}
     >
       {!enabled ? (
         <p className="rounded-xl bg-[var(--canvas)] px-3 py-2 text-sm text-[var(--ink-soft)]">
@@ -179,23 +196,99 @@ export function ProjectAssignmentField({
       ) : projects.length === 0 ? (
         <p className="rounded-xl bg-[var(--canvas)] px-3 py-2 text-sm text-[var(--ink-soft)]">No active projects available.</p>
       ) : (
-        <div id="u-projects" className="max-h-40 space-y-2 overflow-y-auto rounded-2xl border border-black/10 p-3">
-          {projects.map((project) => (
-            <label key={project.id} className="flex items-center gap-2 text-sm text-[var(--ink)]">
-              <input
-                type="checkbox"
-                checked={selected.includes(project.id)}
-                onChange={(event) =>
-                  onChange(
-                    event.target.checked
-                      ? [...selected, project.id]
-                      : selected.filter((id) => id !== project.id),
-                  )
-                }
-              />
-              {project.name} <span className="text-xs text-slate-500">{project.code}</span>
-            </label>
-          ))}
+        <div id="u-projects" className="space-y-2">
+          {selectedProjects.length > 0 && (
+            <ul className="flex flex-wrap gap-2" aria-label="Selected projects">
+              {selectedProjects.map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => toggleProject(p.id)}
+                    className="focus-ring inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--ink)] bg-[var(--ink)] px-3 py-1.5 text-left text-xs font-medium text-white"
+                    aria-label={`Remove ${p.name}`}
+                  >
+                    <span className="truncate">{p.name}</span>
+                    {p.code ? <span className="shrink-0 text-white/55">{p.code}</span> : null}
+                    <X size={14} strokeWidth={2.5} className="shrink-0 opacity-80" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onChange(projects.map((p) => p.id))}
+              disabled={selected.length === projects.length}
+              className="focus-ring rounded-full border border-black/10 bg-[var(--canvas)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-black/25 disabled:cursor-default disabled:opacity-40"
+            >
+              Select all
+            </button>
+            <button
+              type="button"
+              onClick={() => onChange([])}
+              disabled={selected.length === 0}
+              className="focus-ring rounded-full border border-black/10 bg-[var(--canvas)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-black/25 disabled:cursor-default disabled:opacity-40"
+            >
+              Clear
+            </button>
+            <span className="text-xs text-slate-500">
+              {selected.length} of {projects.length} selected
+            </span>
+          </div>
+          <label className="relative block">
+            <span className="sr-only">Search projects</span>
+            <Search
+              size={16}
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+              aria-hidden
+            />
+            <input
+              type="search"
+              value={projectQuery}
+              onChange={(e) => setProjectQuery(e.target.value)}
+              placeholder="Search by name, code, location, or client"
+              autoComplete="off"
+              className="field !pl-10"
+            />
+          </label>
+          {projectSearch.length > 0 && (
+            <div className="max-h-40 space-y-2 overflow-y-auto rounded-2xl border border-black/10 bg-[var(--card)] p-2">
+              {filteredProjects.map((p) => {
+                const active = selected.includes(p.id)
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => toggleProject(p.id)}
+                    aria-pressed={active}
+                    className={clsx(
+                      'focus-ring flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition-all',
+                      active ? 'border-[var(--ink)] bg-[var(--ink)] text-white' : 'border-transparent hover:border-black/20 hover:bg-[var(--canvas)]',
+                    )}
+                  >
+                    <span
+                      className={clsx(
+                        'flex h-8 w-8 shrink-0 items-center justify-center rounded-xl',
+                        active ? 'bg-[var(--accent)] text-white' : 'bg-[var(--canvas)] text-[var(--ink)]',
+                      )}
+                    >
+                      {active ? <Check size={16} strokeWidth={2.5} /> : <Building2 size={16} />}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium">{p.name}</span>
+                      <span className={clsx('block truncate text-xs', active ? 'text-white/55' : 'text-slate-500')}>
+                        {[p.code, p.location, p.client_name].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                  </button>
+                )
+              })}
+              {filteredProjects.length === 0 && (
+                <p className="px-2 py-3 text-sm text-slate-500">No projects match “{projectQuery.trim()}”.</p>
+              )}
+            </div>
+          )}
         </div>
       )}
     </Field>

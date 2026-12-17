@@ -1,5 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
+import { hasPendingProfilePhoto } from '@/lib/firstLoginSetup'
 import { SetPassword } from '@/pages/auth/SetPassword'
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -15,8 +16,8 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   }
 
   if (!profile) return <Navigate to="/login" replace />
-  // The API refuses everything else until the temporary password is replaced
-  if (profile.must_change_password) return <SetPassword />
+  // Temp password first; then optional profile photo before the app opens
+  if (profile.must_change_password || hasPendingProfilePhoto()) return <SetPassword />
 
   // /change-password (forced-change page) is only for accounts that still need it
   if (location.pathname === '/change-password') {
