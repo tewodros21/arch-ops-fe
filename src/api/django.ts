@@ -1,6 +1,8 @@
 import type {
   AppNotification,
   AuditEvent,
+  ChatConversation,
+  ChatMessage,
   Department,
   LaborRequest,
   Profile,
@@ -12,7 +14,7 @@ import type {
   Vendor,
 } from '@/types'
 import { getRefreshToken, hasSession, http, list, onSessionChange, request, setSession, setTokens, type Page } from './http'
-import type { Backend, ItemReceiptInput, ReceiptInput, Result, SiteEmployeeInput, SiteEmployeePatch, VendorHistory, VendorInput } from './types'
+import type { Backend, ChatMessagePage, ItemReceiptInput, ReceiptInput, Result, SiteEmployeeInput, SiteEmployeePatch, VendorHistory, VendorInput } from './types'
 
 // Data source for the Django REST API. JWT auth; the server enforces roles,
 // the approval workflow, audit and notifications.
@@ -250,5 +252,13 @@ export const djangoBackend: Backend = {
         window.clearInterval(timer)
       }
     },
+  },
+
+  chat: {
+    conversations: () => http.get<ChatConversation[]>('/chat/conversations/'),
+    messages: (withUserId, opts = {}) => http.get<ChatMessagePage>('/chat/messages/', { with: withUserId, ...opts }),
+    send: (recipientId, body) => http.post<ChatMessage>('/chat/messages/', { recipient_id: recipientId, body }),
+    markRead: (userId) => done(http.post(`/chat/conversations/${userId}/read/`)),
+    unreadCount: () => http.get<{ count: number }>('/chat/unread-count/'),
   },
 }

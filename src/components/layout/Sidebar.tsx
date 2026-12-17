@@ -9,6 +9,7 @@ import { notify } from '@/lib/notify'
 import { PROFILE_UPDATED_EVENT, USER_CREATED_EVENT } from '@/constants'
 import { ROLE_LABELS, type Profile } from '@/types'
 import { useT } from '@/lib/i18n'
+import { useChatUnread } from '@/hooks/useChatUnread'
 import { navFor } from './nav'
 
 interface SidebarProps {
@@ -52,6 +53,7 @@ function SidebarPanel({ collapsed, onToggle, onClose }: { collapsed: boolean; on
   const t = useT()
   const [team, setTeam] = useState<Profile[]>([])
   const [teamExpanded, setTeamExpanded] = useState(false)
+  const unreadMessages = useChatUnread(profile?.id)
 
   useEffect(() => {
     let active = true
@@ -133,8 +135,21 @@ function SidebarPanel({ collapsed, onToggle, onClose }: { collapsed: boolean; on
                 )
               }
             >
-              <item.icon size={18} strokeWidth={1.6} className="shrink-0" />
-              {!collapsed && t(item.label)}
+              <span className="relative shrink-0">
+                <item.icon size={18} strokeWidth={1.6} />
+                {collapsed && item.to === '/messages' && unreadMessages > 0 && (
+                  <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-[var(--accent)] ring-2 ring-[#181412]" />
+                )}
+              </span>
+              {!collapsed && <span className="min-w-0 flex-1 truncate">{t(item.label)}</span>}
+              {!collapsed && item.to === '/messages' && unreadMessages > 0 && (
+                <span
+                  className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent)] px-1.5 text-[11px] font-semibold text-white"
+                  aria-label={`${unreadMessages} unread`}
+                >
+                  {unreadMessages > 99 ? '99+' : unreadMessages}
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>
@@ -162,13 +177,29 @@ function SidebarPanel({ collapsed, onToggle, onClose }: { collapsed: boolean; on
                   member.id === profile.id
                     ? (profile.avatar_initials || member.avatar_initials)
                     : member.avatar_initials
-                return (
-                  <li key={member.id} className="flex items-center gap-3">
+                const person = (
+                  <>
                     <Avatar initials={initials} index={i} src={photo} />
                     <div className="min-w-0">
                       <p className="truncate text-sm text-white">{member.full_name}</p>
                       <p className="truncate text-xs text-white/45">{ROLE_LABELS[member.role]}</p>
                     </div>
+                  </>
+                )
+                return (
+                  <li key={member.id}>
+                    {member.id === profile.id || !member.is_active ? (
+                      <div className="flex items-center gap-3 px-1 py-0.5">{person}</div>
+                    ) : (
+                      <Link
+                        to={`/messages?with=${member.id}`}
+                        onClick={onClose}
+                        title={`Message ${member.full_name}`}
+                        className="focus-ring -mx-1 flex items-center gap-3 rounded-xl px-2 py-0.5 transition-colors hover:bg-white/5"
+                      >
+                        {person}
+                      </Link>
+                    )}
                   </li>
                 )
               })}

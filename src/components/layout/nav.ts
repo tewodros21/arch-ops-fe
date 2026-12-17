@@ -1,4 +1,4 @@
-import { CircleUserRound, FolderKanban, HardHat, History, LayoutGrid, Plus, Settings2, ShoppingCart, Store, UserPlus, type LucideIcon } from 'lucide-react'
+import { CircleUserRound, FolderKanban, HardHat, History, LayoutGrid, MessageCircle, Plus, Settings2, ShoppingCart, Store, UserPlus, type LucideIcon } from 'lucide-react'
 import { NEW_LABOR_SEARCH, NEW_PROJECT_SEARCH, NEW_REQUEST_SEARCH, NEW_USER_SEARCH, NEW_VENDOR_SEARCH } from '@/constants'
 import { canCreatePurchaseRequest } from '@/lib/workflow'
 import type { Role } from '@/types'
@@ -15,6 +15,7 @@ export interface NavEntry {
 export const NAV: NavEntry[] = [
   { to: '/dashboard', label: 'Overview', short: 'Home', icon: LayoutGrid, roles: null },
   { to: '/requests', label: 'Purchase Requests', short: 'Purchases', icon: ShoppingCart, roles: null },
+  { to: '/messages', label: 'Messages', short: 'Messages', icon: MessageCircle, roles: null },
   // Labor is out of this milestone — keep the route, hide from nav
   { to: '/vendors', label: 'Vendors', short: 'Vendors', icon: Store, roles: ['finance'] },
   { to: '/admin/projects', label: 'Projects', short: 'Projects', icon: FolderKanban, roles: ['ceo'] },

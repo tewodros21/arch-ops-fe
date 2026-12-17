@@ -273,5 +273,31 @@ export interface AppNotification {
   created_at: string
 }
 
+// ── Personal chat ────────────────────────────────────────────────────────────
+
+export interface ChatUser {
+  id: string
+  full_name: string
+  role: Role
+  avatar_initials: string
+  avatar_url: string | null
+  is_active: boolean
+}
+
+export interface ChatMessage {
+  id: string
+  sender_id: string
+  recipient_id: string
+  body: string
+  created_at: string
+  read_at: string | null
+}
+
+export interface ChatConversation {
+  user: ChatUser
+  last_message: { body: string; sender_id: string; created_at: string }
+  unread_count: number
+}
+
 // Re-export constants for backward compatibility
 export * from '@/constants'

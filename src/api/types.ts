@@ -2,6 +2,8 @@ import type {
   AppNotification,
   AttachmentType,
   AuditEvent,
+  ChatConversation,
+  ChatMessage,
   Department,
   LaborRequest,
   PurchaseAttachment,
@@ -311,6 +313,23 @@ export interface Backend {
     /** Live inserts/updates/deletes for the signed-in user; returns an unsubscribe */
     subscribe(userId: string, handlers: NotificationHandlers): () => void
   }
+
+  /** Personal one-to-one chat; the app polls for new messages */
+  chat: {
+    /** One row per person the user has messaged with, newest first */
+    conversations(): Promise<Result<ChatConversation[]>>
+    /** Up to 50 messages with one person, oldest first; `before` pages back, `after` fetches only newer ones */
+    messages(withUserId: string, opts?: { before?: string; after?: string }): Promise<Result<ChatMessagePage>>
+    send(recipientId: string, body: string): Promise<Result<ChatMessage>>
+    /** Marks everything this person sent the user as read */
+    markRead(userId: string): Promise<Result>
+    unreadCount(): Promise<Result<{ count: number }>>
+  }
+}
+
+export interface ChatMessagePage {
+  results: ChatMessage[]
+  has_more: boolean
 }
 
 export interface NotificationHandlers {

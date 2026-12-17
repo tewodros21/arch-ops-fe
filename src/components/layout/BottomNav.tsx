@@ -3,6 +3,7 @@ import clsx from 'clsx'
 import { Menu, type LucideIcon } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useT } from '@/lib/i18n'
+import { useChatUnread } from '@/hooks/useChatUnread'
 import { createActionFor, NAV } from './nav'
 
 // Phones only: two destinations on each side and the page's create action raised in the middle.
@@ -11,6 +12,7 @@ export function BottomNav({ onMore }: { onMore: () => void }) {
   const { profile } = useAuth()
   const { pathname } = useLocation()
   const t = useT()
+  const unreadMessages = useChatUnread(profile?.id)
   if (!profile) return null
 
   const [home, purchases] = NAV
@@ -43,7 +45,12 @@ export function BottomNav({ onMore }: { onMore: () => void }) {
           onClick={onMore}
           className="focus-ring flex h-full flex-col items-center justify-center gap-1 rounded-2xl text-[11px] text-white/55 transition-colors active:text-white"
         >
-          <Menu size={20} strokeWidth={1.75} />
+          <span className="relative">
+            <Menu size={20} strokeWidth={1.75} />
+            {unreadMessages > 0 && (
+              <span className="absolute -top-1 -right-1.5 h-2.5 w-2.5 rounded-full bg-[var(--accent)] ring-2 ring-[#181412]" aria-label="Unread messages" />
+            )}
+          </span>
           {t('More')}
         </button>
       </div>
