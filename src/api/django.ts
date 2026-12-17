@@ -9,10 +9,9 @@ import type {
   PurchaseRequest,
   SiteEmployee,
   SupplierSuggestion,
-  Vendor,
 } from '@/types'
 import { getRefreshToken, hasSession, http, list, onSessionChange, request, setSession, setTokens, type Page } from './http'
-import type { Backend, ItemReceiptInput, ReceiptInput, Result, SiteEmployeeInput, SiteEmployeePatch, VendorHistory, VendorInput } from './types'
+import type { Backend, ItemReceiptInput, ReceiptInput, Result, SiteEmployeeInput, SiteEmployeePatch } from './types'
 
 // Data source for the Django REST API. JWT auth; the server enforces roles,
 // the approval workflow, audit and notifications.
@@ -120,13 +119,6 @@ export const djangoBackend: Backend = {
     remove: (id) => http.delete(`/projects/${id}/`),
   },
 
-  vendors: {
-    list: (opts = {}) => list<Vendor>('/vendors/', { ordering: 'name', is_active: opts.activeOnly ? true : undefined }),
-    get: (id) => http.get<Vendor>(`/vendors/${id}/`),
-    save: (input: VendorInput, id) => save<Vendor>('/vendors/', input, id),
-    history: (id) => http.get<VendorHistory>(`/vendors/${id}/history/`),
-  },
-
   purchases: {
     list: () => list<PurchaseRequest>('/purchase-requests/', { ordering: '-created_at' }),
     get: (id) => http.get<PurchaseRequest>(`/purchase-requests/${id}/`),
@@ -157,9 +149,6 @@ export const djangoBackend: Backend = {
     update: (id, input) => done(http.patch(`/purchase-requests/${id}/`, input)),
     remove: (id) => http.delete(`/purchase-requests/${id}/`),
     replaceItems: (id, items) => done(http.put(`/purchase-requests/${id}/items/`, items)),
-    addQuotation: (requestId, quote) => done(http.post(`/purchase-requests/${requestId}/quotations/`, quote)),
-    removeQuotation: (quoteId) => http.delete(`/quotations/${quoteId}/`),
-    selectQuotation: (_requestId, quoteId) => done(http.post(`/quotations/${quoteId}/select/`)),
     submit: (id) => done(http.post(`/purchase-requests/${id}/submit/`)),
     decide: (id, decision, comment, approvedAmount) =>
       done(http.post(`/purchase-requests/${id}/decide/`, {

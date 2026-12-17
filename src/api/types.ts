@@ -14,8 +14,6 @@ import type {
   SupplierPaymentMethod,
   SupplierSuggestion,
   SiteEmployee,
-  Vendor,
-  VendorQuotation,
 } from '@/types'
 
 // The contract the data source implements. The UI talks to `backend` (src/api/index.ts) through
@@ -97,17 +95,6 @@ export interface ItemReceiptInput {
   quantity_received: number
 }
 
-export interface QuotationInput {
-  vendor_id: string
-  amount: number
-  valid_until: string | null
-  notes: string | null
-}
-
-export type VendorInput = Pick<Vendor, 'name' | 'contact_person' | 'phone' | 'email' | 'services' | 'address'> & {
-  is_active: boolean
-}
-
 export type ProjectInput = Pick<Project, 'name' | 'code' | 'client_name' | 'location' | 'budget' | 'is_active'> & {
   /** The project's PMs; any one of them approves its requests. [] clears them */
   project_manager_ids?: string[]
@@ -158,21 +145,6 @@ export interface ReceiptInput {
 }
 
 // ── Read models ──────────────────────────────────────────────────────────────
-
-export type VendorRequestSummary = Pick<
-  PurchaseRequest,
-  'id' | 'request_number' | 'title' | 'status' | 'created_at' | 'estimated_amount' | 'approved_amount' | 'actual_amount'
-> & { project?: { name: string } | null }
-
-export interface VendorQuoteRow extends Omit<VendorQuotation, 'vendor'> {
-  request: VendorRequestSummary | null
-  competing: number[]
-}
-
-export interface VendorHistory {
-  quotes: VendorQuoteRow[]
-  documents: (PurchaseAttachment & { request?: Pick<PurchaseRequest, 'id' | 'request_number' | 'title'> | null })[]
-}
 
 export interface PurchaseCountFilter {
   statuses?: RequestStatus[]
@@ -249,17 +221,10 @@ export interface Backend {
     remove(id: string): Promise<Result>
   }
 
-  vendors: {
-    list(opts?: { activeOnly?: boolean }): Promise<Result<Vendor[]>>
-    get(id: string): Promise<Result<Vendor>>
-    save(input: VendorInput, id?: string): Promise<Result<Vendor>>
-    history(id: string): Promise<Result<VendorHistory>>
-  }
-
   purchases: {
     /** Newest first, with project and requester */
     list(): Promise<Result<PurchaseRequest[]>>
-    /** With items, quotations (+vendor), approvals (+reviewer) and attachments (+uploader) */
+    /** With items, approvals (+reviewer) and attachments (+uploader) */
     get(id: string): Promise<Result<PurchaseRequest>>
     count(filter: PurchaseCountFilter): Promise<Result<number>>
     checkDuplicates(
@@ -273,9 +238,6 @@ export interface Backend {
     update(id: string, input: RequestInput): Promise<Result>
     remove(id: string): Promise<Result>
     replaceItems(id: string, items: ItemInput[]): Promise<Result>
-    addQuotation(requestId: string, quote: QuotationInput): Promise<Result>
-    removeQuotation(quoteId: string): Promise<Result>
-    selectQuotation(requestId: string, quoteId: string): Promise<Result>
     // Workflow: role checks, no self-approval, audit and notifications all happen server side
     submit(id: string): Promise<Result>
     decide(id: string, decision: Decision, comment?: string | null, approvedAmount?: number | null): Promise<Result>

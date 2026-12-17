@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import { format } from 'date-fns'
 import { formatDateWithEthiopian } from '@/utils'
-import { ArrowRight, Building2, Check, FileText, Info, Layers, Package, Pencil, Plus, ReceiptText, Trash2, Upload, X } from 'lucide-react'
+import { ArrowRight, Building2, Check, FileText, Info, Layers, Package, Pencil, Plus, ReceiptText, Search, Trash2, Upload, X } from 'lucide-react'
 import { CalendarDateField } from '@/components/ui'
 import { useCalendarPreference } from '@/hooks/useCalendarPreference'
 import { notify } from '@/lib/notify'
@@ -102,6 +102,8 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
   const [loadingEdit, setLoadingEdit] = useState(editing)
   const [loadingProjects, setLoadingProjects] = useState(true)
   const [projectLoadFailed, setProjectLoadFailed] = useState(false)
+  /** Filters the project picker when there are many sites to choose from */
+  const [projectQuery, setProjectQuery] = useState('')
   const [duplicateMatches, setDuplicateMatches] = useState<PurchaseDuplicate[]>([])
   const [duplicateCheckError, setDuplicateCheckError] = useState(false)
   const [touched, setTouched] = useState(false)
@@ -261,8 +263,8 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
         }, {
           [r.project_id]: {
             ...EMPTY_SUPPLIER,
-            supplier_name: r.vendor_name ?? r.quotations?.[0]?.vendor?.name ?? '',
-            supplier_address: r.vendor_location ?? r.quotations?.[0]?.vendor?.address ?? '',
+            supplier_name: r.vendor_name ?? '',
+            supplier_address: r.vendor_location ?? '',
             payment_method: r.supplier_payment_method ?? '',
             bank_name: r.supplier_bank_name ?? '',
             account_number: r.supplier_account_number ?? '',
@@ -517,6 +519,24 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
     }))
   }
 
+  function selectAllProjects() {
+    if (projects.length === 0) return
+    setTouched(true)
+    setForm((f) => {
+      const suppliers = { ...f.suppliers }
+      for (const project of projects) {
+        if (!suppliers[project.id]) suppliers[project.id] = { ...EMPTY_SUPPLIER }
+      }
+      return { ...f, project_ids: projects.map((p) => p.id), suppliers }
+    })
+  }
+
+  function clearProjects() {
+    if (form.project_ids.length === 0) return
+    setTouched(true)
+    setForm((f) => ({ ...f, project_ids: [] }))
+  }
+
   function addItem(projectId: string) {
     setTouched(true)
     setItems((rows) => [...rows, { ...EMPTY_ITEM, project_id: projectId }])
@@ -525,6 +545,14 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
   const selectedProjects = form.project_ids
     .map((id) => projects.find((p) => p.id === id))
     .filter((p): p is Project => !!p)
+  const projectSearch = projectQuery.trim().toLowerCase()
+  /** Only list matches while typing — empty search keeps the list hidden */
+  const filteredProjects = projectSearch
+    ? projects.filter((p) => {
+        const haystack = [p.name, p.code, p.location, p.client_name].filter(Boolean).join(' ').toLowerCase()
+        return haystack.includes(projectSearch)
+      })
+    : []
   const multiProject = form.project_ids.length > 1
   // Lines for a project that is no longer selected fall back to the first selected project
   const projectOf = (r: ItemRow) => (form.project_ids.includes(r.project_id) ? r.project_id : (form.project_ids[0] ?? ''))
@@ -983,38 +1011,67 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
             label="Project Location"
             error={err(0, Boolean(form.title.trim()) && !form.project_ids.length) ? projectError : false}
           >
-            <p className="mb-2 text-xs text-slate-500">Pick one project, or several when the same supplier delivers for more than one.</p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {projects.map((p) => {
-                const active = form.project_ids.includes(p.id)
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => toggleProject(p.id)}
-                    aria-pressed={active}
-                    className={clsx(
-                      'focus-ring flex items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-all',
-                      active ? 'border-[var(--ink)] bg-[var(--ink)] text-white' : 'border-black/10 hover:border-black/30',
-                    )}
-                  >
-                    <span
-                      className={clsx(
-                        'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
-                        active ? 'bg-[var(--accent)] text-white' : 'bg-[var(--canvas)] text-[var(--ink)]',
-                      )}
+            {selectedProjects.length > 0 && (
+              <ul className="mb-2 flex flex-wrap gap-2" aria-label="Selected projects">
+                {selectedProjects.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onClick={() => toggleProject(p.id)}
+                      className="focus-ring inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--ink)] bg-[var(--ink)] px-3 py-1.5 text-left text-xs font-medium text-white"
+                      aria-label={`Remove ${p.name}`}
                     >
-                      {active ? <Check size={17} strokeWidth={2.5} /> : <Building2 size={17} />}
+                      <span className="truncate">{p.name}</span>
+                      {p.code ? <span className="shrink-0 text-white/55">{p.code}</span> : null}
+                      <X size={14} strokeWidth={2.5} className="shrink-0 opacity-80" aria-hidden />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="space-y-2">
+              {!loadingProjects && !projectLoadFailed && projects.length > 0 && (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={selectAllProjects}
+                      disabled={form.project_ids.length === projects.length}
+                      className="focus-ring rounded-full border border-black/10 bg-[var(--canvas)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-black/25 disabled:cursor-default disabled:opacity-40"
+                    >
+                      Select all
+                    </button>
+                    <button
+                      type="button"
+                      onClick={clearProjects}
+                      disabled={form.project_ids.length === 0}
+                      className="focus-ring rounded-full border border-black/10 bg-[var(--canvas)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-black/25 disabled:cursor-default disabled:opacity-40"
+                    >
+                      Clear
+                    </button>
+                    <span className="text-xs text-slate-500">
+                      {form.project_ids.length} of {projects.length} selected
                     </span>
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">{p.name}</span>
-                      <span className={clsx('block truncate text-xs', active ? 'text-white/55' : 'text-slate-500')}>
-                        {[p.code, p.location, p.client_name].filter(Boolean).join(' · ')}
-                      </span>
-                    </span>
-                  </button>
-                )
-              })}
+                  </div>
+                  <label className="relative block">
+                    <span className="sr-only">Search projects</span>
+                    <Search
+                      size={16}
+                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                      aria-hidden
+                    />
+                    <input
+                      id="request-project-search"
+                      type="search"
+                      value={projectQuery}
+                      onChange={(e) => setProjectQuery(e.target.value)}
+                      placeholder="Search by name, code, location, or client"
+                      autoComplete="off"
+                      className={clsx(inputClass, 'border-transparent pl-10')}
+                    />
+                  </label>
+                </>
+              )}
               {loadingProjects && <p className="text-sm text-slate-500">Loading projects…</p>}
               {!loadingProjects && projectLoadFailed && (
                 <div role="alert" className="text-sm text-[var(--accent)]">
@@ -1033,7 +1090,46 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                 </div>
               )}
               {!loadingProjects && !projectLoadFailed && projects.length === 0 && (
-                <p className="text-sm text-slate-500">No active projects are available. Ask an admin to add or activate a project before creating a purchase request.</p>
+                <p className="text-sm text-slate-500">
+                  No active projects are available. Ask an admin to add or activate a project before creating a purchase request.
+                </p>
+              )}
+              {projectSearch.length > 0 && (
+                <div className="max-h-56 space-y-2 overflow-y-auto rounded-2xl border border-black/10 bg-[var(--card)] p-2 sm:max-h-64">
+                  {filteredProjects.map((p) => {
+                    const active = form.project_ids.includes(p.id)
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => toggleProject(p.id)}
+                        aria-pressed={active}
+                        className={clsx(
+                          'focus-ring flex w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-all',
+                          active ? 'border-[var(--ink)] bg-[var(--ink)] text-white' : 'border-transparent hover:border-black/20 hover:bg-[var(--canvas)]',
+                        )}
+                      >
+                        <span
+                          className={clsx(
+                            'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
+                            active ? 'bg-[var(--accent)] text-white' : 'bg-[var(--canvas)] text-[var(--ink)]',
+                          )}
+                        >
+                          {active ? <Check size={17} strokeWidth={2.5} /> : <Building2 size={17} />}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium">{p.name}</span>
+                          <span className={clsx('block truncate text-xs', active ? 'text-white/55' : 'text-slate-500')}>
+                            {[p.code, p.location, p.client_name].filter(Boolean).join(' · ')}
+                          </span>
+                        </span>
+                      </button>
+                    )
+                  })}
+                  {filteredProjects.length === 0 && (
+                    <p className="px-2 py-3 text-sm text-slate-500">No projects match “{projectQuery.trim()}”.</p>
+                  )}
+                </div>
               )}
             </div>
           </Field>

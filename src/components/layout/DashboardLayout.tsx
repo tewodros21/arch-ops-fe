@@ -10,14 +10,12 @@ import { LaborRequestModal } from '@/components/labor/LaborRequestModal'
 import { ProjectFormModal } from '@/components/admin/ProjectFormModal'
 import { SiteEmployeeFormModal } from '@/components/admin/SiteEmployeeFormModal'
 import { UserFormModal } from '@/components/admin/UserFormModal'
-import { VendorFormModal } from '@/components/admin/VendorFormModal'
 import { useAuth } from '@/context/AuthContext'
 import { canCreatePurchaseRequest } from '@/lib/workflow'
 import {
   PROJECT_CREATED_EVENT,
   SITE_EMPLOYEE_CREATED_EVENT,
   USER_CREATED_EVENT,
-  VENDOR_CREATED_EVENT,
 } from '@/constants'
 
 const COLLAPSED_KEY = 'archops.sidebar-collapsed'
@@ -88,15 +86,6 @@ export function DashboardLayout() {
           employee={null}
           onClose={closeCreate}
           onSaved={() => window.dispatchEvent(new Event(SITE_EMPLOYEE_CREATED_EVENT))}
-        />
-      )}
-      {creating === 'vendor' && profile && (profile.role === 'admin' || profile.role === 'finance') && (
-        <VendorFormModal
-          onClose={closeCreate}
-          onSaved={() => {
-            window.dispatchEvent(new Event(VENDOR_CREATED_EVENT))
-            closeCreate()
-          }}
         />
       )}
     </div>
