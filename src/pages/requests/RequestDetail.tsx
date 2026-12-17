@@ -2,15 +2,16 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import { format } from 'date-fns'
-import { Check, Clock, FileText, PackageCheck, Paperclip, Pencil, ReceiptText, RotateCcw, Send, ShieldCheck, Trash2, Upload, X as XIcon } from 'lucide-react'
+import { Check, Clock, CreditCard, FileText, PackageCheck, Paperclip, Pencil, ReceiptText, RotateCcw, Send, ShieldCheck, Trash2, Upload, X as XIcon } from 'lucide-react'
 import { notify } from '@/lib/notify'
 import { useT } from '@/lib/i18n'
 import { useAuth } from '@/context/AuthContext'
-import { Avatar, Breadcrumbs, Button, StatusBadge, useConfirm } from '@/components/ui'
+import { Avatar, Breadcrumbs, Button, CalendarDateField, StatusBadge, useConfirm } from '@/components/ui'
 import {
   approveStage,
   completeRequest,
   EDITABLE_STATUSES,
+  markCreditPaid,
   recordReceipt,
   recordPurchase,
   rejectRequest,
@@ -28,9 +29,10 @@ import {
 } from '@/services/requests'
 import { fetchPurchaseHistory } from '@/services/audit'
 import { WaitlistPanel } from '@/components/requests/WaitlistPanel'
+import { TransportPanel } from '@/components/requests/TransportPanel'
 import { ATTACHMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS, ROLE_LABELS, type Approval, type ApprovalStage, type AttachmentType, type AuditEvent, type PurchaseAttachment, type PurchaseRequest } from '@/types'
 import { useCalendarPreference } from '@/hooks/useCalendarPreference'
-import { formatCurrency, formatDateWithEthiopian } from '@/utils'
+import { formatCurrency, formatDateWithEthiopian, toIsoDateString } from '@/utils'
 
 export function RequestDetail() {
   const { id } = useParams()
@@ -47,6 +49,9 @@ export function RequestDetail() {
   const [busy, setBusy] = useState<string | null>(null)
   const [approvedAmount, setApprovedAmount] = useState<string | null>(null)
   const [purchaseAmount, setPurchaseAmount] = useState('')
+  // Bought on credit: Finance pays the supplier later
+  const [onCredit, setOnCredit] = useState(false)
+  const [creditDueDate, setCreditDueDate] = useState('')
   const [receiptQuantities, setReceiptQuantities] = useState<Record<string, string>>({})
   const [receiptFile, setReceiptFile] = useState<File | null>(null)
   const [uploadType, setUploadType] = useState<AttachmentType>('other')
@@ -332,7 +337,15 @@ export function RequestDetail() {
       body: (
         <>
           <strong className="font-semibold text-[var(--ink)]">{formatCurrency(amount)}</strong> paid
-          {req.approved_amount != null && <> against {formatCurrency(req.approved_amount)} approved</>}. The request is marked as purchased.
+          {req.approved_amount != null && <> against {formatCurrency(req.approved_amount)} approved</>}
+          {onCredit ? (
+            <>
+              , bought <strong className="font-semibold text-[var(--ink)]">on credit</strong>
+              {creditDueDate && <> (pay by {formatDateWithEthiopian(creditDueDate)})</>}. Mark it as paid once the supplier is paid.
+            </>
+          ) : (
+            <>. The request is marked as purchased.</>
+          )}
         </>
       ),
       confirmLabel: 'Record purchase',
@@ -340,7 +353,7 @@ export function RequestDetail() {
     })
     if (!ok) return
     setBusy('purchase')
-    const { error } = await recordPurchase(req.id, amount)
+    const { error } = await recordPurchase(req.id, amount, onCredit ? { dueDate: creditDueDate || null } : null)
     if (error) {
       setBusy(null)
       notify.error(`Could not record the purchase: ${error}`)
@@ -354,7 +367,25 @@ export function RequestDetail() {
     notify.success('Purchase recorded and request marked as purchased')
     setReceiptFile(null)
     setPurchaseAmount('')
+    setOnCredit(false)
+    setCreditDueDate('')
     load()
+  }
+
+  async function handleMarkPaid() {
+    const ok = await confirm({
+      title: 'Mark this credit purchase as paid?',
+      body: (
+        <>
+          Confirms the supplier was paid <strong className="font-semibold text-[var(--ink)]">{formatCurrency(Number(req.actual_amount ?? 0))}</strong>. Attach the
+          payment receipt below if you have it.
+        </>
+      ),
+      confirmLabel: 'Mark as paid',
+      tone: 'ink',
+    })
+    if (!ok) return
+    await run('paid', () => markCreditPaid(req.id), 'Credit purchase marked as paid', 'Could not mark this purchase as paid')
   }
 
   async function handleComplete() {
@@ -976,12 +1007,60 @@ export function RequestDetail() {
                   className="field"
                 />
                 <FilePick file={receiptFile} onFile={pickFile(setReceiptFile)} label="Attach receipt (optional)" />
+                <label className="flex cursor-pointer items-center gap-2 rounded-2xl bg-[var(--canvas)] px-4 py-3 text-sm text-[var(--ink)]">
+                  <input type="checkbox" checked={onCredit} onChange={(e) => setOnCredit(e.target.checked)} className="size-4 accent-[var(--ink)]" />
+                  Bought on credit (pay the supplier later)
+                </label>
+                {onCredit && (
+                  <div>
+                    <span className="mb-1.5 block text-xs text-slate-500">Pay by (optional)</span>
+                    <CalendarDateField value={creditDueDate} onChange={setCreditDueDate} min={toIsoDateString(new Date())} showHint={false} />
+                  </div>
+                )}
                 <Button onClick={handleRecordPurchase} loading={busy === 'purchase'} className="w-full">
                   Record purchase
                 </Button>
               </div>
             </section>
           )}
+
+          {req.on_credit && (
+            <section
+              className={clsx(
+                'rounded-[1.75rem] p-5 text-sm text-[var(--ink)]',
+                req.credit_paid_at ? 'bg-white' : 'bg-[var(--sun-soft)]',
+              )}
+            >
+              <div className="flex items-start gap-3">
+                <CreditCard size={18} className="mt-0.5 shrink-0" />
+                <div className="min-w-0 space-y-1">
+                  {req.credit_paid_at ? (
+                    <>
+                      <p className="font-semibold">Credit purchase: paid</p>
+                      <p>
+                        {req.credit_paid_by_name ?? 'Finance'} paid the supplier on {formatDateWithEthiopian(req.credit_paid_at)}.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="font-semibold">Bought on credit: not paid yet</p>
+                      <p>
+                        The supplier is still owed {formatCurrency(Number(req.actual_amount ?? 0))}
+                        {req.credit_due_date && <>, due {formatDateWithEthiopian(req.credit_due_date)}</>}.
+                      </p>
+                    </>
+                  )}
+                </div>
+              </div>
+              {!req.credit_paid_at && role === 'finance' && (
+                <Button onClick={handleMarkPaid} loading={busy === 'paid'} className="mt-4 w-full">
+                  Mark as paid
+                </Button>
+              )}
+            </section>
+          )}
+
+          <TransportPanel req={req} profileId={profile?.id} role={role} onChanged={load} />
 
           {showPaymentReceipts && (
             <section className="rounded-[1.75rem] bg-white p-6">

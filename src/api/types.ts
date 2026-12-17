@@ -16,6 +16,7 @@ import type {
   SupplierPaymentMethod,
   SupplierSuggestion,
   SiteEmployee,
+  TransportRequestInput,
 } from '@/types'
 
 // The contract the data source implements. The UI talks to `backend` (src/api/index.ts) through
@@ -247,7 +248,15 @@ export interface Backend {
     waitlist(id: string, remindOn: string, note?: string): Promise<Result>
     /** Only the person who waitlisted it can take it off */
     unwaitlist(id: string): Promise<Result>
-    recordPurchase(id: string, actualAmount: number): Promise<Result>
+    /** `credit`: bought on credit, paid later (optional due date YYYY-MM-DD) */
+    recordPurchase(id: string, actualAmount: number, credit?: { dueDate: string | null } | null): Promise<Result>
+    /** Finance settles a credit purchase */
+    markPaid(id: string): Promise<Result>
+    /** Site Engineer asks Finance for transport of purchased goods */
+    requestTransport(id: string, input: TransportRequestInput): Promise<Result>
+    /** Finance approves (funding `approvedAmount`, default the estimate) or rejects with a reason */
+    decideTransport(transportId: string, decision: Decision, comment?: string | null, approvedAmount?: number | null): Promise<Result>
+    cancelTransport(transportId: string): Promise<Result>
     updateReceivedItems(id: string, items: ItemReceiptInput[]): Promise<Result>
     receive(id: string, input: ReceiptInput): Promise<Result>
     complete(id: string): Promise<Result>

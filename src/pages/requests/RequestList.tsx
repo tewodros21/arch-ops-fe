@@ -180,12 +180,12 @@ export function RequestList() {
                   </p>
                   <div className="hidden items-center gap-1.5 lg:flex">
                     <StatusBadge status={r.status} />
-                    {r.waitlist && <WaitlistTag />}
+                    <RowTags r={r} />
                   </div>
                   <ChevronRight size={18} className="hidden text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--ink)] lg:block" />
                   <div className="flex items-center gap-1.5 lg:hidden">
                     <StatusBadge status={r.status} />
-                    {r.waitlist && <WaitlistTag />}
+                    <RowTags r={r} />
                   </div>
                 </Link>
               </li>
@@ -197,10 +197,20 @@ export function RequestList() {
   )
 }
 
-function WaitlistTag() {
+function RowTags({ r }: { r: PurchaseRequest }) {
   return (
-    <span className="rounded-full bg-[var(--sun-soft)] px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-[var(--ink)]" title="On the waitlist">
-      Waitlist
+    <>
+      {r.waitlist && <Tag title="On the waitlist">Waitlist</Tag>}
+      {r.has_pending_transport && <Tag title="Transport request waiting for Finance">Transport</Tag>}
+      {r.on_credit && !r.credit_paid_at && <Tag title="Bought on credit, supplier not paid yet">Unpaid credit</Tag>}
+    </>
+  )
+}
+
+function Tag({ title, children }: { title: string; children: string }) {
+  return (
+    <span className="rounded-full bg-[var(--sun-soft)] px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-[var(--ink)]" title={title}>
+      {children}
     </span>
   )
 }

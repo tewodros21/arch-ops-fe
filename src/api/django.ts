@@ -160,7 +160,24 @@ export const djangoBackend: Backend = {
       })),
     waitlist: (id, remindOn, note) => done(http.post(`/purchase-requests/${id}/waitlist/`, { remind_on: remindOn, note: note ?? '' })),
     unwaitlist: (id) => done(http.delete(`/purchase-requests/${id}/waitlist/`)),
-    recordPurchase: (id, actualAmount) => done(http.post(`/purchase-requests/${id}/record-purchase/`, { actual_amount: actualAmount })),
+    recordPurchase: (id, actualAmount, credit) =>
+      done(
+        http.post(`/purchase-requests/${id}/record-purchase/`, {
+          actual_amount: actualAmount,
+          ...(credit ? { on_credit: true, credit_due_date: credit.dueDate } : {}),
+        }),
+      ),
+    markPaid: (id) => done(http.post(`/purchase-requests/${id}/mark-paid/`, {})),
+    requestTransport: (id, input) => done(http.post(`/purchase-requests/${id}/transport/`, input)),
+    decideTransport: (transportId, decision, comment, approvedAmount) =>
+      done(
+        http.post(`/transport-requests/${transportId}/decide/`, {
+          decision,
+          comment: comment || null,
+          ...(approvedAmount != null ? { approved_amount: approvedAmount } : {}),
+        }),
+      ),
+    cancelTransport: (transportId) => done(http.delete(`/transport-requests/${transportId}/`)),
     updateReceivedItems: (id, items: ItemReceiptInput[]) => done(http.post(`/purchase-requests/${id}/receive/`, { items })),
     receive: (id, input: ReceiptInput) => done(http.post(`/purchase-requests/${id}/receive/`, input)),
     complete: (id) => done(http.post(`/purchase-requests/${id}/complete/`)),

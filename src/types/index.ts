@@ -158,6 +158,39 @@ export interface SupplierSuggestion {
   payment_accounts: SupplierPaymentAccount[]
 }
 
+export type TransportStatus = 'pending' | 'approved' | 'rejected'
+
+/** After a purchase, a Site Engineer asks for transport of the goods; Finance approves and funds it */
+export interface TransportRequest {
+  id: string
+  purchase_request_id: string
+  requester_id: string
+  requester_name: string
+  pickup_location: string
+  destination: string
+  transport_date: string | null
+  vehicle: string
+  estimated_cost: number | string
+  notes: string
+  status: TransportStatus
+  /** What Finance funded; set on approval */
+  approved_amount: number | string | null
+  reviewed_by_id: string | null
+  reviewed_by_name: string | null
+  reviewed_at: string | null
+  review_comment: string
+  created_at: string
+}
+
+export interface TransportRequestInput {
+  pickup_location: string
+  destination: string
+  transport_date?: string | null
+  vehicle?: string
+  estimated_cost: number
+  notes?: string
+}
+
 export interface PurchaseWaitlist {
   /** Only this person can decide the request or take it off; null when their account is gone */
   by_id: string | null
@@ -206,6 +239,15 @@ export interface PurchaseRequest {
   submitted_at?: string | null
   /** Set while a PM or Finance reviewer has parked the request to decide later */
   waitlist?: PurchaseWaitlist | null
+  /** Bought on credit: Finance pays the supplier later and marks it paid */
+  on_credit?: boolean
+  credit_due_date?: string | null
+  credit_paid_at?: string | null
+  credit_paid_by_name?: string | null
+  /** A transport request is waiting for Finance */
+  has_pending_transport?: boolean
+  /** Detail only */
+  transport_requests?: TransportRequest[]
   created_at?: string
   updated_at?: string
   items?: PurchaseItem[]

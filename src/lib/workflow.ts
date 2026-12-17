@@ -1,5 +1,5 @@
-import { backend, type Result as ApiResult } from '@/api'
-import type { ApprovalStage, RequestStatus, Role } from '@/types'
+import { backend, type Decision, type Result as ApiResult } from '@/api'
+import type { ApprovalStage, RequestStatus, Role, TransportRequestInput } from '@/types'
 
 // Every status change runs server side (a workflow endpoint on the Django API) that checks the role,
 // blocks self-approval, updates approvals, writes the audit event and sends notifications in one
@@ -65,8 +65,24 @@ export function unwaitlistRequest(requestId: string) {
   return call(backend.purchases.unwaitlist(requestId))
 }
 
-export function recordPurchase(requestId: string, actualAmount: number) {
-  return call(backend.purchases.recordPurchase(requestId, actualAmount))
+export function recordPurchase(requestId: string, actualAmount: number, credit?: { dueDate: string | null } | null) {
+  return call(backend.purchases.recordPurchase(requestId, actualAmount, credit))
+}
+
+export function markCreditPaid(requestId: string) {
+  return call(backend.purchases.markPaid(requestId))
+}
+
+export function requestTransport(requestId: string, input: TransportRequestInput) {
+  return call(backend.purchases.requestTransport(requestId, input))
+}
+
+export function decideTransport(transportId: string, decision: Decision, comment?: string | null, approvedAmount?: number | null) {
+  return call(backend.purchases.decideTransport(transportId, decision, comment, approvedAmount))
+}
+
+export function cancelTransport(transportId: string) {
+  return call(backend.purchases.cancelTransport(transportId))
 }
 
 export function recordReceipt(requestId: string, items: { purchase_item_id: string; quantity_received: number }[], note?: string) {
