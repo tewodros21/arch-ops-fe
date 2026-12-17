@@ -178,12 +178,14 @@ export function RequestList() {
                   <p className="text-right text-base font-bold text-[var(--ink)]">
                     {isShopkeeper ? t('{n} items remaining', { n: (r.items ?? []).filter((item) => Number(item.quantity_remaining ?? item.quantity) > 0).length }) : formatCurrency(Number(r.estimated_amount ?? 0))}
                   </p>
-                  <div className="hidden lg:block">
+                  <div className="hidden items-center gap-1.5 lg:flex">
                     <StatusBadge status={r.status} />
+                    {r.waitlist && <WaitlistTag />}
                   </div>
                   <ChevronRight size={18} className="hidden text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--ink)] lg:block" />
-                  <div className="lg:hidden">
+                  <div className="flex items-center gap-1.5 lg:hidden">
                     <StatusBadge status={r.status} />
+                    {r.waitlist && <WaitlistTag />}
                   </div>
                 </Link>
               </li>
@@ -192,5 +194,13 @@ export function RequestList() {
         </ul>
       </section>
     </div>
+  )
+}
+
+function WaitlistTag() {
+  return (
+    <span className="rounded-full bg-[var(--sun-soft)] px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-[var(--ink)]" title="On the waitlist">
+      Waitlist
+    </span>
   )
 }

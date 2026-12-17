@@ -281,6 +281,10 @@ export interface Backend {
     // Workflow: role checks, no self-approval, audit and notifications all happen server side
     submit(id: string): Promise<Result>
     decide(id: string, decision: Decision, comment?: string | null, approvedAmount?: number | null): Promise<Result>
+    /** Park a request waiting for the user; they get a daily reminder from `remindOn` (YYYY-MM-DD) */
+    waitlist(id: string, remindOn: string, note?: string): Promise<Result>
+    /** Only the person who waitlisted it can take it off */
+    unwaitlist(id: string): Promise<Result>
     recordPurchase(id: string, actualAmount: number): Promise<Result>
     updateReceivedItems(id: string, items: ItemReceiptInput[]): Promise<Result>
     receive(id: string, input: ReceiptInput): Promise<Result>

@@ -27,6 +27,7 @@ import {
   type PurchaseUnavailable,
 } from '@/services/requests'
 import { fetchPurchaseHistory } from '@/services/audit'
+import { WaitlistPanel } from '@/components/requests/WaitlistPanel'
 import { ATTACHMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS, ROLE_LABELS, type Approval, type ApprovalStage, type AttachmentType, type AuditEvent, type PurchaseAttachment, type PurchaseRequest } from '@/types'
 import { useCalendarPreference } from '@/hooks/useCalendarPreference'
 import { formatCurrency, formatDateWithEthiopian } from '@/utils'
@@ -140,8 +141,10 @@ export function RequestDetail() {
       a.project_id ? myProjectIds.has(a.project_id) : !a.reviewer_id || a.reviewer_id === profile?.id,
     )
   const myTurn = !!myStage && currentStage === myStage && myPmTurn
+  // Only the reviewer who waitlisted a request can decide it while it waits
+  const waitlistedByOther = !!req.waitlist?.by_id && req.waitlist.by_id !== profile?.id
   // The server blocks self-approval too; hide the panel instead of letting it fail
-  const canAct = myTurn && !isRequester
+  const canAct = myTurn && !isRequester && !waitlistedByOther
   const editable = isRequester && EDITABLE_STATUSES.includes(req.status)
   const canPurchase = role === 'finance'
   const canSetAmount = role === 'finance' && currentStage === 'finance'
@@ -948,6 +951,8 @@ export function RequestDetail() {
               </div>
             </section>
           )}
+
+          <WaitlistPanel req={req} profileId={profile?.id} canReview={myTurn && !isRequester} onChanged={load} />
 
           {myTurn && isRequester && (
             <section className="flex items-start gap-3 rounded-[1.75rem] bg-[var(--sun-soft)] p-5 text-sm text-[var(--ink)]">

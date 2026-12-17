@@ -182,6 +182,16 @@ export interface SupplierSuggestion {
   payment_accounts: SupplierPaymentAccount[]
 }
 
+export interface PurchaseWaitlist {
+  /** Only this person can decide the request or take it off; null when their account is gone */
+  by_id: string | null
+  by_name: string | null
+  at: string
+  note: string
+  /** The waitlister is reminded daily from this date */
+  remind_on: string | null
+}
+
 export interface PurchaseRequest {
   id: string
   request_number: string
@@ -218,6 +228,8 @@ export interface PurchaseRequest {
   /** Set when an approver sends the request back for changes */
   return_note?: string | null
   submitted_at?: string | null
+  /** Set while a PM or Finance reviewer has parked the request to decide later */
+  waitlist?: PurchaseWaitlist | null
   created_at?: string
   updated_at?: string
   items?: PurchaseItem[]

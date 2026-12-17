@@ -57,6 +57,14 @@ export function rejectRequest(requestId: string, reason: string) {
   return call(backend.purchases.decide(requestId, 'reject', reason))
 }
 
+export function waitlistRequest(requestId: string, remindOn: string, note?: string) {
+  return call(backend.purchases.waitlist(requestId, remindOn, note))
+}
+
+export function unwaitlistRequest(requestId: string) {
+  return call(backend.purchases.unwaitlist(requestId))
+}
+
 export function recordPurchase(requestId: string, actualAmount: number) {
   return call(backend.purchases.recordPurchase(requestId, actualAmount))
 }
