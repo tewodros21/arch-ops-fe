@@ -317,6 +317,13 @@ export function AuditLog() {
                           {amount != null ? <span className="text-sm font-semibold text-[var(--ink)]">{formatCurrency(amount)}</span> : null}
                         </div>
                         <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{e.description}</p>
+                        {(e.waiting_time || e.total_time) && (
+                          <p className="mt-1.5 text-xs text-slate-500">
+                            {e.waiting_time ? <span>Waiting time · {e.waiting_time}</span> : null}
+                            {e.waiting_time && e.total_time ? <span className="mx-1.5 text-slate-300">·</span> : null}
+                            {e.total_time ? <span>Total time · {e.total_time}</span> : null}
+                          </p>
+                        )}
                         {(e.entity_type === 'purchase_request' || e.entity_type === 'labor_request') && (
                           <button
                             type="button"

@@ -1,9 +1,13 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import { format } from 'date-fns'
-import { Check, Clock, FileText, PackageCheck, Paperclip, Pencil, ReceiptText, RotateCcw, Send, ShieldCheck, Trash2, Upload, X as XIcon } from 'lucide-react'
+import { Check, Clock, Copy, FileText, PackageCheck, Paperclip, Pencil, ReceiptText, RotateCcw, Send, ShieldCheck, Trash2, Upload, X as XIcon } from 'lucide-react'
+import { buildApprovalTimeline } from '@/lib/approvalTimeline'
+import { RemindReviewersControl, canShowRemindControl } from '@/components/requests/RemindReviewersControl'
+import { ViewReceiptChecks } from '@/components/requests/ViewReceiptChecks'
 import { notify } from '@/lib/notify'
+import { backend } from '@/api'
 import { useT } from '@/lib/i18n'
 import { useAuth } from '@/context/AuthContext'
 import { Avatar, Breadcrumbs, Button, StatusBadge, useConfirm } from '@/components/ui'
@@ -55,6 +59,8 @@ export function RequestDetail() {
   const [paymentReceipt, setPaymentReceipt] = useState<File | null>(null)
   const [paymentReceiptBusy, setPaymentReceiptBusy] = useState(false)
   const [history, setHistory] = useState<AuditEvent[]>([])
+  const [remindBusy, setRemindBusy] = useState(false)
+  const markedViewRef = useRef<string | null>(null)
 
   async function load() {
     if (!id) {
@@ -74,6 +80,7 @@ export function RequestDetail() {
   }
 
   useEffect(() => {
+    markedViewRef.current = null
     setApprovedAmount(null)
     setUploadProjectId('')
     load()
@@ -85,6 +92,19 @@ export function RequestDetail() {
     return () => window.removeEventListener(PURCHASE_SAVED_EVENT, onSaved)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
+
+  // Pending PM/Finance opening the request records a view receipt (WhatsApp-style ticks for requester).
+  useEffect(() => {
+    if (!request || !profile || !id || loading) return
+    const canMark =
+      (request.status === 'awaiting_pm' && profile.role === 'project_manager') ||
+      (request.status === 'awaiting_finance' && profile.role === 'finance')
+    if (!canMark || markedViewRef.current === id) return
+    markedViewRef.current = id
+    backend.purchases.markViewed(id).then(({ data }) => {
+      if (data) setRequest(data)
+    })
+  }, [id, loading, profile, request?.id, request?.status])
 
   if (loading) return <p className="py-16 text-center text-sm text-slate-500">{t('Loading request…')}</p>
   if (!request) {
@@ -114,6 +134,7 @@ export function RequestDetail() {
   const req = request
   const role = profile?.role
   const isShopkeeper = role === 'shopkeeper'
+
   if (isShopkeeper && !['purchased', 'partially_received', 'completed'].includes(req.status)) {
     return (
       <div className="rounded-[1.75rem] bg-white px-6 py-16 text-center">
@@ -127,7 +148,39 @@ export function RequestDetail() {
       </div>
     )
   }
-  const isRequester = !!profile && profile.id === req.requester_id
+  const isRequester = !!profile && String(profile.id) === String(req.requester_id)
+  const remindStatus = req.remind_status
+  const canShowRemind = canShowRemindControl(req.status, isRequester || role === 'admin', remindStatus)
+
+  async function sendReminder() {
+    if (!id || remindBusy || !remindStatus?.can_remind) return
+    setRemindBusy(true)
+    const { data, error } = await backend.purchases.remind(id)
+    setRemindBusy(false)
+    if (error || !data) {
+      notify.warning(error?.message || 'Could not send reminder')
+      return
+    }
+    if (data.request) setRequest(data.request)
+    else {
+      setRequest((current) =>
+        current
+          ? {
+              ...current,
+              remind_status: {
+                can_remind: data.can_remind,
+                last_reminded_at: data.last_reminded_at,
+                unavailable_reason: data.unavailable_reason ?? null,
+                next_available_at: data.next_available_at,
+              },
+            }
+          : current,
+      )
+    }
+    const n = data.reminded
+    notify.success(n === 1 ? 'Reminder sent' : `Reminder sent to ${n} reviewers`)
+  }
+
   const myStage = role ? ROLE_STAGE[role] : null
   const currentStage = stageForStatus(req.status)
   const pmApprovals = (req.approvals ?? []).filter((a) => a.stage === 'project_manager')
@@ -205,6 +258,12 @@ export function RequestDetail() {
         }))
       : [{ key: stage, stage, label: STAGE_LABELS[stage], approval: req.approvals?.find((a) => a.stage === stage) }],
   )
+  const timeline = buildApprovalTimeline({
+    submittedAt: req.submitted_at,
+    status: req.status,
+    trail,
+    currentStage,
+  })
   const defaultApproved = Number(req.proforma_amount ?? req.approved_amount ?? req.estimated_amount)
   const approvedInput = approvedAmount ?? String(defaultApproved)
   const nextStep =
@@ -445,9 +504,21 @@ export function RequestDetail() {
 
       {/* ── Hero ── */}
       <section className="rounded-[1.75rem] bg-white p-6 sm:p-8">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-start gap-2">
           <span className="rounded-full bg-[var(--ink)] px-3 py-1 text-xs font-semibold text-white">{req.request_number}</span>
-          <StatusBadge status={req.status} />
+          <div className="flex flex-col items-start gap-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge status={req.status} />
+              {canShowRemind ? (
+                <RemindReviewersControl
+                  remindStatus={remindStatus}
+                  busy={remindBusy}
+                  onRemind={() => void sendReminder()}
+                />
+              ) : null}
+            </div>
+            <ViewReceiptChecks className="pl-1" status={req.view_status} receipts={req.view_receipts} />
+          </div>
         </div>
         <div className="mt-4 flex flex-wrap items-end justify-between gap-6">
           <div className="min-w-0 flex-1">
@@ -472,19 +543,52 @@ export function RequestDetail() {
           )}
         </div>
 
-        {!isShopkeeper && <div className="mt-6 grid grid-cols-2 gap-4 border-t border-black/[0.06] pt-6 md:grid-cols-4">
-          <Meta label="Requester">
-            <span className="flex items-center gap-2">
-              {req.requester && <Avatar initials={req.requester.avatar_initials} size={26} src={req.requester.avatar_url} />}
-              <span className="truncate">{req.requester?.full_name}</span>
-            </span>
-          </Meta>
-          <Meta label="Role">{req.requester ? ROLE_LABELS[req.requester.role] : '—'}</Meta>
-          <Meta label="Needed by">{req.required_date ? formatDateWithEthiopian(req.required_date, undefined, calendar) : 'Not set'}</Meta>
-          {requestDate && (
-            <Meta label={req.submitted_at ? 'Submitted' : 'Created'}>{formatDateWithEthiopian(requestDate, undefined, calendar)}</Meta>
-          )}
-        </div>}
+        {!isShopkeeper && (
+          <div
+            className={clsx(
+              'mt-6 grid grid-cols-2 gap-x-5 gap-y-4 border-t border-black/[0.06] pt-6',
+              timeline.totalMeta
+                ? 'md:grid-cols-[minmax(0,1.25fr)_max-content_minmax(0,1fr)_minmax(0,1fr)_max-content]'
+                : 'md:grid-cols-[minmax(0,1.25fr)_max-content_minmax(0,1fr)_minmax(0,1fr)]',
+            )}
+          >
+            <Meta
+              label="Requester"
+              hint={req.requester?.full_name}
+            >
+              <span className="flex items-center gap-2">
+                {req.requester && <Avatar initials={req.requester.avatar_initials} size={26} src={req.requester.avatar_url} />}
+                <span>{req.requester?.full_name}</span>
+              </span>
+            </Meta>
+            <Meta label="Role" hint={req.requester ? ROLE_LABELS[req.requester.role] : undefined}>
+              {req.requester ? ROLE_LABELS[req.requester.role] : '—'}
+            </Meta>
+            <Meta
+              label="Needed by"
+              hint={req.required_date ? formatDateWithEthiopian(req.required_date, undefined, calendar) : 'Not set'}
+            >
+              {req.required_date ? formatDateWithEthiopian(req.required_date, undefined, calendar) : 'Not set'}
+            </Meta>
+            {requestDate && (
+              <Meta
+                label={req.submitted_at ? 'Submitted' : 'Created'}
+                hint={formatDateWithEthiopian(requestDate, undefined, calendar)}
+              >
+                {formatDateWithEthiopian(requestDate, undefined, calendar)}
+              </Meta>
+            )}
+            {timeline.totalMeta && (
+              <Meta
+                label={timeline.totalMeta.label}
+                hint={`Total time for this request · ${timeline.totalMeta.value}`}
+                emphasize
+              >
+                {timeline.totalMeta.value}
+              </Meta>
+            )}
+          </div>
+        )}
 
         {!isShopkeeper && req.return_note && EDITABLE_STATUSES.includes(req.status) && (
           <div className="mt-5 flex items-start gap-3 rounded-2xl bg-[var(--sun-soft)] p-4 text-sm text-[var(--ink)]">
@@ -664,7 +768,9 @@ export function RequestDetail() {
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                         <Meta label={t('Supplier')}>{supplier.supplier_name || t('Not provided')}</Meta>
                         <Meta label="Supplier address">{supplier.supplier_address || t('Not provided')}</Meta>
-                        <Meta label="Supplier contact phone">{supplier.supplier_phone || t('Not provided')}</Meta>
+                        <Meta label="Supplier contact phone">
+                          <CopyableValue value={supplier.supplier_phone} empty={t('Not provided')} label="phone number" />
+                        </Meta>
                       </div>
                       {!isShopkeeper && supplierProformas.length > 0 && (
                         <div className="mt-4 flex flex-wrap gap-2 border-t border-black/[0.06] pt-4">
@@ -703,10 +809,17 @@ export function RequestDetail() {
                               <div key={accIdx} className="grid grid-cols-1 gap-3 rounded-xl bg-white/60 p-3 sm:grid-cols-2 lg:grid-cols-4">
                                 {supplier.payment_method !== 'telebirr' && <Meta label="Bank name">{account.bank_name || 'Not provided'}</Meta>}
                                 <Meta label={supplier.payment_method === 'telebirr' ? 'Telebirr number' : 'Account number'}>
-                                  {account.account_number ? <span className="font-mono tracking-wide select-all">{account.account_number}</span> : 'Not provided'}
+                                  <CopyableValue
+                                    value={account.account_number}
+                                    mono
+                                    empty="Not provided"
+                                    label={supplier.payment_method === 'telebirr' ? 'Telebirr number' : 'account number'}
+                                  />
                                 </Meta>
                                 <Meta label="Account holder">{account.account_holder_name || 'Not provided'}</Meta>
-                                <Meta label="Phone number">{account.phone_number || 'Not provided'}</Meta>
+                                <Meta label="Phone number">
+                                  <CopyableValue value={account.phone_number} empty="Not provided" label="phone number" />
+                                </Meta>
                               </div>
                             ))}
                         </div>
@@ -739,14 +852,17 @@ export function RequestDetail() {
                         <div key={index} className="grid grid-cols-1 gap-3 border-t border-black/[0.06] pt-3 sm:grid-cols-2 lg:grid-cols-4">
                           {paymentMethod !== 'telebirr' && <Meta label="Bank name">{account.bank_name || 'Not provided'}</Meta>}
                           <Meta label={paymentMethod === 'telebirr' ? 'Telebirr number' : 'Account number'}>
-                            {account.account_number ? (
-                              <span className="font-mono tracking-wide select-all">{account.account_number}</span>
-                            ) : (
-                              'Not provided'
-                            )}
+                            <CopyableValue
+                              value={account.account_number}
+                              mono
+                              empty="Not provided"
+                              label={paymentMethod === 'telebirr' ? 'Telebirr number' : 'account number'}
+                            />
                           </Meta>
                           <Meta label="Account holder">{account.account_holder_name || 'Not provided'}</Meta>
-                          <Meta label="Phone number">{account.phone_number || 'Not provided'}</Meta>
+                          <Meta label="Phone number">
+                            <CopyableValue value={account.phone_number} empty="Not provided" label="phone number" />
+                          </Meta>
                         </div>
                       ))}
                   </div>
@@ -786,14 +902,17 @@ export function RequestDetail() {
                         <div key={index} className="grid grid-cols-1 gap-3 border-t border-black/[0.06] pt-3 sm:grid-cols-2 lg:grid-cols-4">
                           {paymentMethod !== 'telebirr' && <Meta label="Bank name">{account.bank_name || 'Not provided'}</Meta>}
                           <Meta label={paymentMethod === 'telebirr' ? 'Telebirr number' : 'Account number'}>
-                            {account.account_number ? (
-                              <span className="font-mono tracking-wide select-all">{account.account_number}</span>
-                            ) : (
-                              'Not provided'
-                            )}
+                            <CopyableValue
+                              value={account.account_number}
+                              mono
+                              empty="Not provided"
+                              label={paymentMethod === 'telebirr' ? 'Telebirr number' : 'account number'}
+                            />
                           </Meta>
                           <Meta label="Account holder">{account.account_holder_name || 'Not provided'}</Meta>
-                          <Meta label="Phone number">{account.phone_number || 'Not provided'}</Meta>
+                          <Meta label="Phone number">
+                            <CopyableValue value={account.phone_number} empty="Not provided" label="phone number" />
+                          </Meta>
                         </div>
                       ))}
                   </div>
@@ -1045,6 +1164,13 @@ export function RequestDetail() {
                         <p className="text-sm font-semibold text-[var(--ink)]">{event.actor?.full_name ?? 'System'}</p>
                         <p className="text-sm text-slate-500">{event.description}</p>
                         <p className="mt-1 text-xs text-slate-400">{format(new Date(event.created_at), 'MMM d, yyyy · h:mm a')}</p>
+                        {(event.waiting_time || event.total_time) && (
+                          <p className="mt-0.5 text-xs text-[var(--ink-soft)]">
+                            {event.waiting_time ? `Waiting time · ${event.waiting_time}` : null}
+                            {event.waiting_time && event.total_time ? ' · ' : null}
+                            {event.total_time ? `Total time · ${event.total_time}` : null}
+                          </p>
+                        )}
                       </div>
                     </li>
                   ))}
@@ -1059,64 +1185,170 @@ export function RequestDetail() {
             </section>
           )}
 
-          {!isShopkeeper && <section className="rounded-[1.75rem] bg-white p-6">
-            <SectionTitle title="Approval trail" />
-            <ol className="space-y-5">
-              {trail.map(({ key, stage, label, approval }, i) => {
-                const decision = approval?.decision ?? 'pending'
-                const current = currentStage === stage
-                return (
-                  <li key={key} className="relative flex gap-3">
-                    {i < trail.length - 1 && <span className="absolute top-10 bottom-[-1.25rem] left-[1.1rem] w-px bg-black/10" />}
-                    <span
-                      className={clsx(
-                        'relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full',
-                        decision === 'approved' && 'bg-[#d3efdf] text-[#1e8c66]',
-                        decision === 'rejected' && 'bg-[var(--accent-soft)] text-[var(--accent)]',
-                        decision === 'pending' && (current ? 'bg-[var(--sun)] text-[var(--ink)]' : 'bg-[var(--canvas)] text-slate-400'),
-                      )}
-                    >
-                      {decision === 'approved' ? (
-                        <Check size={16} strokeWidth={3} />
-                      ) : decision === 'rejected' ? (
-                        <XIcon size={16} strokeWidth={3} />
-                      ) : current ? (
-                        <Clock size={16} />
-                      ) : (
-                        <ShieldCheck size={16} />
-                      )}
-                    </span>
-                    <div className="min-w-0 pt-0.5">
-                      <p className="text-sm font-semibold text-[var(--ink)]">{label}</p>
-                      <p className="text-xs text-slate-500">
-                        {decision === 'pending'
-                          ? current
-                            ? 'Waiting on review'
-                            : EDITABLE_STATUSES.includes(req.status)
-                              ? 'Starts after submission'
-                              : 'Not reached yet'
-                          : `${decision === 'approved' ? 'Approved' : 'Rejected'}${approval?.reviewer ? ` by ${approval.reviewer.full_name}` : ''}${
-                              approval?.decided_at ? ` · ${format(new Date(approval.decided_at), 'MMM d')}` : ''
-                            }`}
-                      </p>
-                      {approval?.comments && <p className="mt-1 text-xs text-[var(--ink-soft)] italic">“{approval.comments}”</p>}
-                    </div>
-                  </li>
-                )
-              })}
-            </ol>
-          </section>}
+          {!isShopkeeper && (
+            <section className="rounded-[1.75rem] bg-white p-6">
+              <SectionTitle title="Approval trail" />
+              {timeline.totalText && (
+                <p className="mb-5 text-xs font-medium tracking-wide text-slate-500">{timeline.totalText}</p>
+              )}
+              <ol className="space-y-5">
+                {timeline.steps.map((step, i) => {
+                  const last = i === timeline.steps.length - 1
+                  if (step.kind === 'submitted') {
+                    return (
+                      <li key={step.key} className="relative flex gap-3">
+                        {!last && <span className="absolute top-10 bottom-[-1.25rem] left-[1.1rem] w-px bg-black/10" />}
+                        <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#d3efdf] text-[#1e8c66]">
+                          <Send size={15} strokeWidth={2.5} />
+                        </span>
+                        <div className="min-w-0 pt-0.5">
+                          <p className="text-sm font-semibold text-[var(--ink)]">Submitted</p>
+                          <p className="text-xs text-slate-500">
+                            {format(new Date(step.at), 'MMM d, yyyy · h:mm a')}
+                          </p>
+                        </div>
+                      </li>
+                    )
+                  }
+
+                  const { decision, current, approval, label, durationText } = step
+                  return (
+                    <li key={step.key} className="relative flex gap-3">
+                      {!last && <span className="absolute top-10 bottom-[-1.25rem] left-[1.1rem] w-px bg-black/10" />}
+                      <span
+                        className={clsx(
+                          'relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full',
+                          decision === 'approved' && 'bg-[#d3efdf] text-[#1e8c66]',
+                          decision === 'rejected' && 'bg-[var(--accent-soft)] text-[var(--accent)]',
+                          decision === 'pending' && (current ? 'bg-[var(--sun)] text-[var(--ink)]' : 'bg-[var(--canvas)] text-slate-400'),
+                        )}
+                      >
+                        {decision === 'approved' ? (
+                          <Check size={16} strokeWidth={3} />
+                        ) : decision === 'rejected' ? (
+                          <XIcon size={16} strokeWidth={3} />
+                        ) : current ? (
+                          <Clock size={16} />
+                        ) : (
+                          <ShieldCheck size={16} />
+                        )}
+                      </span>
+                      <div className="min-w-0 pt-0.5">
+                        <p className="text-sm font-semibold text-[var(--ink)]">{label}</p>
+                        <p className="text-xs text-slate-500">
+                          {decision === 'pending'
+                            ? current
+                              ? 'Waiting on review'
+                              : EDITABLE_STATUSES.includes(req.status)
+                                ? 'Starts after submission'
+                                : 'Not reached yet'
+                            : `${decision === 'approved' ? 'Approved' : 'Rejected'}${
+                                approval?.reviewer ? ` by ${approval.reviewer.full_name}` : ''
+                              }${
+                                approval?.decided_at
+                                  ? ` · ${format(new Date(approval.decided_at), 'MMM d, yyyy · h:mm a')}`
+                                  : ''
+                              }`}
+                        </p>
+                        {durationText && (
+                          <p className="mt-0.5 text-xs text-[var(--ink-soft)]">{durationText}</p>
+                        )}
+                        {approval?.comments && (
+                          <p className="mt-1 text-xs text-[var(--ink-soft)] italic">“{approval.comments}”</p>
+                        )}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ol>
+            </section>
+          )}
         </div>
       </div>
     </div>
   )
 }
 
-function Meta({ label, children }: { label: string; children: ReactNode }) {
+function CopyableValue({
+  value,
+  empty = 'Not provided',
+  label,
+  mono = false,
+}: {
+  value?: string | null
+  empty?: string
+  /** Short name for aria / toast, e.g. "account number" */
+  label: string
+  mono?: boolean
+}) {
+  const [copied, setCopied] = useState(false)
+  const text = value?.trim() ?? ''
+  if (!text) return <>{empty}</>
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      notify.success(`Copied ${label}`)
+      window.setTimeout(() => setCopied(false), 1500)
+    } catch {
+      notify.warning(`Could not copy ${label}`)
+    }
+  }
+
+  return (
+    <span className="inline-flex max-w-full items-center gap-1.5">
+      <span className={clsx('min-w-0 truncate', mono && 'font-mono tracking-wide')}>{text}</span>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          void copy()
+        }}
+        className="focus-ring inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-black/[0.05] hover:text-[var(--ink)]"
+        aria-label={copied ? `Copied ${label}` : `Copy ${label}`}
+        title={copied ? 'Copied' : `Copy ${label}`}
+      >
+        {copied ? <Check size={14} className="text-[#1e8c66]" /> : <Copy size={14} />}
+      </button>
+    </span>
+  )
+}
+
+function Meta({
+  label,
+  children,
+  hint,
+  emphasize = false,
+}: {
+  label: string
+  children: ReactNode
+  /** Full text shown on hover when the row is truncated */
+  hint?: string
+  emphasize?: boolean
+}) {
   return (
     <div className="min-w-0">
       <p className="text-xs text-slate-500">{label}</p>
-      <div className="mt-1 truncate text-sm font-semibold text-[var(--ink)]">{children}</div>
+      <div className="group relative mt-1 min-w-0">
+        <div
+          className={clsx(
+            'overflow-x-auto whitespace-nowrap [scrollbar-width:thin] text-[var(--ink)]',
+            emphasize ? 'text-base font-black tracking-tight' : 'text-sm font-semibold',
+          )}
+        >
+          {children}
+        </div>
+        {hint ? (
+          <div
+            role="tooltip"
+            className="pointer-events-none absolute left-0 top-[calc(100%+0.35rem)] z-30 hidden max-w-[16rem] rounded-lg bg-[var(--ink)] px-2.5 py-1.5 text-xs leading-snug font-medium text-white shadow-lg group-hover:block"
+          >
+            {hint}
+          </div>
+        ) : null}
+      </div>
     </div>
   )
 }

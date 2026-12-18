@@ -134,7 +134,7 @@ export function KpiCards({
       label: 'Awaiting my action',
       value: items.length,
       sub: stuck ? `${stuck} waiting over ${STUCK_HOURS}h` : `${STATUS_LABELS[awaitingStatus]}`,
-      to: `/requests?status=${awaitingStatus}`,
+      to: '/requests?status=waiting_on_me',
       icon: Inbox,
       tone: 'dark',
     }
@@ -144,7 +144,7 @@ export function KpiCards({
       label: 'Ready to purchase',
       value: items.length,
       sub: `${money(items.reduce((s, r) => s + approvedValue(r), 0))} approved`,
-      to: '/requests?status=approved',
+      to: '/requests?status=waiting_on_me',
       icon: ShoppingBag,
       tone: 'dark',
     }
@@ -154,7 +154,7 @@ export function KpiCards({
       label: 'My open requests',
       value: items.length,
       sub: `${items.filter((r) => IN_REVIEW.includes(r.status)).length} with approvers`,
-      to: '/requests',
+      to: '/requests?status=mine',
       icon: Inbox,
       tone: 'dark',
     }

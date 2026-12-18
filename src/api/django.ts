@@ -156,6 +156,9 @@ export const djangoBackend: Backend = {
         comment: comment || null,
         ...(approvedAmount != null ? { approved_amount: approvedAmount } : {}),
       })),
+    markViewed: (id) => done(http.post(`/purchase-requests/${id}/mark-viewed/`)),
+    remind: (id) =>
+      http.post(`/purchase-requests/${id}/remind/`),
     recordPurchase: (id, actualAmount) => done(http.post(`/purchase-requests/${id}/record-purchase/`, { actual_amount: actualAmount })),
     updateReceivedItems: (id, items: ItemReceiptInput[]) => done(http.post(`/purchase-requests/${id}/receive/`, { items })),
     receive: (id, input: ReceiptInput) => done(http.post(`/purchase-requests/${id}/receive/`, input)),

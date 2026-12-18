@@ -241,6 +241,20 @@ export interface Backend {
     // Workflow: role checks, no self-approval, audit and notifications all happen server side
     submit(id: string): Promise<Result>
     decide(id: string, decision: Decision, comment?: string | null, approvedAmount?: number | null): Promise<Result>
+    /** Pending approver opened the detail — records first view for their waiting rows */
+    markViewed(id: string): Promise<Result<PurchaseRequest>>
+    /** Requester/admin nudge pending approvers (24h cooldown) */
+    remind(id: string): Promise<
+      Result<{
+        reminded: number
+        skipped_cooldown: number
+        can_remind: boolean
+        last_reminded_at: string | null
+        next_available_at: string | null
+        unavailable_reason?: string | null
+        request: PurchaseRequest
+      }>
+    >
     recordPurchase(id: string, actualAmount: number): Promise<Result>
     updateReceivedItems(id: string, items: ItemReceiptInput[]): Promise<Result>
     receive(id: string, input: ReceiptInput): Promise<Result>
