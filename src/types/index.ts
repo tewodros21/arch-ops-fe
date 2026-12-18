@@ -97,6 +97,18 @@ export interface Approval {
   decided_at: string | null
 }
 
+/** Approver who opened the request while their approval row was still pending */
+export interface ApprovalViewReceipt {
+  viewer_id: string
+  viewer_name: string
+  viewer_role: Role
+  project_id?: string | null
+  project_name?: string | null
+  viewed_at: string
+}
+
+export type ApprovalViewStatus = 'seen' | 'unseen'
+
 export type SupplierPaymentMethod = 'bank' | 'telebirr'
 
 export interface SupplierPaymentAccount {
@@ -248,11 +260,25 @@ export interface PurchaseRequest {
   has_pending_transport?: boolean
   /** Detail only */
   transport_requests?: TransportRequest[]
+  /** Requester/admin only while in review: all waiting approval rows have been opened */
+  view_status?: ApprovalViewStatus | null
+  /** People who opened while still pending (excludes decided approvers) */
+  view_receipts?: ApprovalViewReceipt[]
+  /** Requester/admin only: manual nudge cooldown while waiting on approval */
+  remind_status?: RemindStatus | null
   created_at?: string
   updated_at?: string
   items?: PurchaseItem[]
   approvals?: Approval[]
   attachments?: PurchaseAttachment[]
+}
+
+export interface RemindStatus {
+  can_remind: boolean
+  last_reminded_at: string | null
+  next_available_at: string | null
+  /** Human-readable why Remind is disabled (hover / title) */
+  unavailable_reason?: string | null
 }
 
 export type LaborStatus = 'requested' | 'reviewed' | 'assigned' | 'in_progress' | 'completed' | 'cancelled'
@@ -287,6 +313,10 @@ export interface AuditEvent {
   description: string
   metadata?: Record<string, unknown>
   created_at: string
+  /** Time since the previous audit event on the same record */
+  waiting_time?: string | null
+  /** Time from the first audit event on this record through this event */
+  total_time?: string | null
 }
 
 export type NotificationKind = 'review' | 'approved' | 'rejected' | 'returned' | 'purchased' | 'labor' | 'reminder' | 'comment' | 'system'

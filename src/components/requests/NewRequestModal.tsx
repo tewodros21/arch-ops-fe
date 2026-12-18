@@ -8,7 +8,9 @@ import { CalendarDateField } from '@/components/ui'
 import { useCalendarPreference } from '@/hooks/useCalendarPreference'
 import { notify } from '@/lib/notify'
 import { focusFormField } from '@/lib/focusField'
+import { phoneError, isValidPhone, PHONE_EXAMPLE } from '@/lib/phone'
 import { ACCEPT_ATTR, attachFile, formatBytes, validateFile } from '@/lib/storage'
+import { PhoneField } from './PhoneField'
 import { EDITABLE_STATUSES, submitRequest } from '@/lib/workflow'
 import { useAuth } from '@/context/AuthContext'
 import { formatCurrency } from '@/utils'
@@ -57,7 +59,7 @@ const EMPTY_SUPPLIER: SupplierFields = {
   supplier_name: '',
   supplier_address: '',
   supplier_phone: '',
-  payment_method: '',
+  payment_method: 'bank',
   bank_name: '',
   account_number: '',
   payment_accounts: [{ ...EMPTY_ACCOUNT }],
@@ -133,7 +135,7 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
     project_ids: [] as string[],
     department: profile?.department ?? 'General',
     suppliers: {} as Record<string, SupplierFields>,
-    supplier_payment_method: '' as SupplierPaymentMethod | '',
+    supplier_payment_method: 'bank' as SupplierPaymentMethod | '',
     payment_accounts: [{ ...EMPTY_ACCOUNT }] as SupplierPaymentAccount[],
     justification: '',
     required_date: '',
@@ -254,7 +256,7 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
             supplier_name: supplier.supplier_name ?? '',
             supplier_address: supplier.supplier_address ?? '',
             supplier_phone: supplier.supplier_phone ?? '',
-            payment_method: supplier.payment_method ?? '',
+            payment_method: supplier.payment_method || 'bank',
             bank_name: supplier.bank_name ?? '',
             account_number: supplier.account_number ?? '',
             payment_accounts: supplierAccounts,
@@ -265,13 +267,13 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
             ...EMPTY_SUPPLIER,
             supplier_name: r.vendor_name ?? '',
             supplier_address: r.vendor_location ?? '',
-            payment_method: r.supplier_payment_method ?? '',
+            payment_method: r.supplier_payment_method || 'bank',
             bank_name: r.supplier_bank_name ?? '',
             account_number: r.supplier_account_number ?? '',
             payment_accounts: savedAccounts.length ? savedAccounts : [{ ...EMPTY_ACCOUNT }],
           },
         }),
-        supplier_payment_method: r.supplier_payment_method ?? r.project_suppliers?.[0]?.payment_method ?? '',
+        supplier_payment_method: r.supplier_payment_method || r.project_suppliers?.[0]?.payment_method || 'bank',
         payment_accounts:
           savedAccounts.some(
             (account) =>
@@ -608,25 +610,31 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
   function validatePaymentFor(method: SupplierPaymentMethod | '', accounts: SupplierPaymentAccount[], projectLabel?: string) {
     const prefix = projectLabel ? `${projectLabel}: ` : ''
     if (method === 'telebirr') {
-      const first = accounts[0]
-      const digits = (first?.account_number ?? '').replace(/\D/g, '')
-      if (first?.account_number.trim() && !/^[\d\s+-]+$/.test(first.account_number.trim())) {
-        return `${prefix}Use digits only for the Telebirr number`
-      }
-      if (digits && (digits.length < 9 || digits.length > 12)) {
-        return `${prefix}Enter a valid Telebirr phone number, e.g. 0912345678`
-      }
-      return null
+      return phoneError(accounts[0]?.account_number ?? '', `${prefix}Telebirr number`)
     }
     for (const [index, account] of accounts.entries()) {
       if (account.account_number.trim() && !/^[\d\s+-]+$/.test(account.account_number.trim())) {
         return `${prefix}Account ${index + 1}: use digits only for the account number`
       }
-      if (account.phone_number.trim() && !/^[\d\s+-]+$/.test(account.phone_number.trim())) {
-        return `${prefix}Account ${index + 1}: use digits only for the phone number`
-      }
+      const phoneErr = phoneError(account.phone_number, `${prefix}Account ${index + 1} phone`)
+      if (phoneErr) return phoneErr
     }
     return null
+  }
+
+  function validateSupplierPhones(): string | null {
+    if (multiProject && splitSuppliers) {
+      for (const project of selectedProjects) {
+        const supplier = form.suppliers[project.id] ?? EMPTY_SUPPLIER
+        const err = phoneError(supplier.supplier_phone, `Supplier phone for ${project.name}`)
+        if (err) return err
+      }
+      return null
+    }
+    const primaryId = form.project_ids[0]
+    if (!primaryId) return null
+    const supplier = form.suppliers[primaryId] ?? EMPTY_SUPPLIER
+    return phoneError(supplier.supplier_phone, 'Supplier phone')
   }
 
   const paymentError = (() => {
@@ -642,6 +650,8 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
     }
     return validatePaymentFor(form.supplier_payment_method, form.payment_accounts)
   })()
+  const supplierPhoneError = validateSupplierPhones()
+  const supplierStepError = paymentError || supplierPhoneError
   const attachedProformas = selectedProjects.filter((project) => !!(proformaFiles[project.id] || existingProformas[project.id])).length
   const hasProformas = selectedProjects.length > 0 && attachedProformas === selectedProjects.length
 
@@ -659,6 +669,11 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
     }
     if (!supplier.supplier_phone.trim()) {
       missingItems.push({ targetId: `supplier-phone-${primaryId}`, label: 'Supplier phone' })
+    } else if (!isValidPhone(supplier.supplier_phone)) {
+      missingItems.push({
+        targetId: `supplier-phone-${primaryId}`,
+        label: `Supplier phone (e.g. ${PHONE_EXAMPLE})`,
+      })
     }
     if (!form.supplier_payment_method) {
       missingItems.push({ targetId: 'payment-method', label: 'Payment method' })
@@ -681,6 +696,11 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
       }
       if (!supplier.supplier_phone.trim()) {
         missingItems.push({ targetId: `supplier-phone-${project.id}`, label: `Supplier phone for ${project.name}` })
+      } else if (!isValidPhone(supplier.supplier_phone)) {
+        missingItems.push({
+          targetId: `supplier-phone-${project.id}`,
+          label: `Supplier phone for ${project.name} (e.g. ${PHONE_EXAMPLE})`,
+        })
       }
       const projectMethod = supplier.payment_method || form.supplier_payment_method
       const projectAccounts = supplier.payment_accounts?.length ? supplier.payment_accounts : form.payment_accounts
@@ -717,7 +737,7 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
           ? `Add at least one material for ${emptyProject.name}, or remove that project`
           : null,
     2: null,
-    3: paymentError,
+    3: supplierStepError,
     4: null,
   }
 
@@ -1382,14 +1402,13 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
               />
             </Field>
                     <Field label="Supplier contact phone">
-            <input
+                      <PhoneField
                         id={`supplier-phone-${primaryProjectId}`}
-                        type="tel"
                         value={supplier.supplier_phone}
-                        onChange={(e) => updateSupplier(primaryProjectId, 'supplier_phone', e.target.value)}
-                        placeholder="Supplier phone number"
-              className={clsx(inputClass, 'border-transparent')}
-            />
+                        onChange={(next) => updateSupplier(primaryProjectId, 'supplier_phone', next)}
+                        aria-label="Supplier contact phone"
+                        invalid={err(3, !!(supplier.supplier_phone.trim() && !isValidPhone(supplier.supplier_phone)))}
+                      />
           </Field>
                   </div>
 
@@ -1439,8 +1458,12 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                     type="button"
                     aria-pressed={active}
                               onClick={() => {
-                                const newAccounts = active ? [{ ...EMPTY_ACCOUNT }] : method === 'telebirr' ? [currentAccounts[0] ?? { ...EMPTY_ACCOUNT }] : currentAccounts
-                                updateSupplier(primaryProjectId, 'payment_method', active ? '' : method)
+                                if (active) return
+                                const newAccounts =
+                                  method === 'telebirr'
+                                    ? [currentAccounts[0] ?? { ...EMPTY_ACCOUNT }]
+                                    : currentAccounts
+                                updateSupplier(primaryProjectId, 'payment_method', method)
                                 updateSupplier(primaryProjectId, 'payment_accounts', newAccounts)
                               }}
                     className={clsx(
@@ -1456,20 +1479,21 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
 
                       {currentMethod === 'telebirr' && (
                         <div className="mt-3 space-y-2">
-                  <input
+                          <PhoneField
                             id="account-number-0"
                             value={currentAccounts[0]?.account_number ?? ''}
-                            onChange={(e) =>
+                            onChange={(next) =>
                               updateSupplierAccount(primaryProjectId, 0, {
-                                account_number: e.target.value,
+                                account_number: next,
                                 bank_name: '',
                                 account_holder_name: currentAccounts[0]?.account_holder_name ?? '',
                               })
                             }
-                            inputMode="numeric"
-                            placeholder="Telebirr phone number, e.g. 0912345678"
                             aria-label="Telebirr number"
-                            className={clsx(inputClass, err(3, !!paymentError) ? 'border-[var(--accent)]' : 'border-transparent')}
+                            invalid={err(
+                              3,
+                              !!((currentAccounts[0]?.account_number ?? '').trim() && !isValidPhone(currentAccounts[0]?.account_number ?? '')),
+                            )}
                           />
                           <input
                             value={currentAccounts[0]?.account_holder_name ?? ''}
@@ -1523,13 +1547,11 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                                   aria-label={`Account holder name ${index + 1}`}
                                   className={clsx(inputClass, 'border-transparent')}
                                 />
-                                <input
+                                <PhoneField
                                   value={account.phone_number}
-                                  onChange={(e) => updateSupplierAccount(primaryProjectId, index, { phone_number: e.target.value })}
-                                  inputMode="tel"
-                                  placeholder="Phone number"
+                                  onChange={(next) => updateSupplierAccount(primaryProjectId, index, { phone_number: next })}
                                   aria-label={`Phone number ${index + 1}`}
-                                  className={clsx(inputClass, 'border-transparent')}
+                                  invalid={err(3, !!(account.phone_number.trim() && !isValidPhone(account.phone_number)))}
                                 />
                               </div>
                             </div>
@@ -1544,7 +1566,7 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                           </button>
               </div>
             )}
-            {err(3, !!paymentError) && <p className="mt-2 text-xs font-medium text-[var(--accent)]">{paymentError}</p>}
+            {err(3, !!supplierStepError) && <p className="mt-2 text-xs font-medium text-[var(--accent)]">{supplierStepError}</p>}
                       <p className="mt-2 text-xs text-slate-500">Only Finance, Admin, and the requester can see payment details. Add every bank account the supplier uses.</p>
           </Field>
                   </div>
@@ -1602,13 +1624,12 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                         />
                       </Field>
                       <Field label="Supplier contact phone">
-                        <input
+                        <PhoneField
                           id={`supplier-phone-${project.id}`}
-                          type="tel"
                           value={supplier.supplier_phone}
-                          onChange={(e) => updateSupplier(project.id, 'supplier_phone', e.target.value)}
-                          placeholder="Supplier phone number"
-                          className={clsx(inputClass, 'border-transparent')}
+                          onChange={(next) => updateSupplier(project.id, 'supplier_phone', next)}
+                          aria-label={`Supplier phone for ${project.name}`}
+                          invalid={err(3, !!(supplier.supplier_phone.trim() && !isValidPhone(supplier.supplier_phone)))}
                         />
                       </Field>
                     </div>
@@ -1649,8 +1670,12 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                                 type="button"
                                 aria-pressed={active}
                                 onClick={() => {
-                                  const newAccounts = active ? [{ ...EMPTY_ACCOUNT }] : method === 'telebirr' ? [currentAccounts[0] ?? { ...EMPTY_ACCOUNT }] : currentAccounts
-                                  updateSupplier(project.id, 'payment_method', active ? '' : method)
+                                  if (active) return
+                                  const newAccounts =
+                                    method === 'telebirr'
+                                      ? [currentAccounts[0] ?? { ...EMPTY_ACCOUNT }]
+                                      : currentAccounts
+                                  updateSupplier(project.id, 'payment_method', method)
                                   updateSupplier(project.id, 'payment_accounts', newAccounts)
                                 }}
                                 className={clsx(
@@ -1666,20 +1691,21 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
 
                         {currentMethod === 'telebirr' && (
                           <div className="mt-3 space-y-2">
-                            <input
+                            <PhoneField
                               id={`account-number-${project.id}-0`}
                               value={currentAccounts[0]?.account_number ?? ''}
-                              onChange={(e) =>
+                              onChange={(next) =>
                                 updateSupplierAccount(project.id, 0, {
-                                  account_number: e.target.value,
+                                  account_number: next,
                                   bank_name: '',
                                   account_holder_name: currentAccounts[0]?.account_holder_name ?? '',
                                 })
                               }
-                              inputMode="numeric"
-                              placeholder="Telebirr phone number, e.g. 0912345678"
                               aria-label={`Telebirr number for ${project.name}`}
-                              className={clsx(inputClass, err(3, !!paymentError) ? 'border-[var(--accent)]' : 'border-transparent')}
+                              invalid={err(
+                                3,
+                                !!((currentAccounts[0]?.account_number ?? '').trim() && !isValidPhone(currentAccounts[0]?.account_number ?? '')),
+                              )}
                             />
                             <input
                               value={currentAccounts[0]?.account_holder_name ?? ''}
@@ -1733,13 +1759,11 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                                     aria-label={`Account holder name ${index + 1} (${project.name})`}
                                     className={clsx(inputClass, 'border-transparent')}
                                   />
-                                  <input
+                                  <PhoneField
                                     value={account.phone_number}
-                                    onChange={(e) => updateSupplierAccount(project.id, index, { phone_number: e.target.value })}
-                                    inputMode="tel"
-                                    placeholder="Phone number"
+                                    onChange={(next) => updateSupplierAccount(project.id, index, { phone_number: next })}
                                     aria-label={`Phone number ${index + 1} (${project.name})`}
-                                    className={clsx(inputClass, 'border-transparent')}
+                                    invalid={err(3, !!(account.phone_number.trim() && !isValidPhone(account.phone_number)))}
                                   />
                                 </div>
                               </div>
