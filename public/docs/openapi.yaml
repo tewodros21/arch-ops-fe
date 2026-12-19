@@ -651,12 +651,16 @@ paths:
         - name: department
           in: query
           schema: { type: string }
+        - name: waiting
+          in: query
+          description: '`me` keeps only requests that need the caller’s action'
+          schema: { type: string, enum: [me] }
         - name: ordering
           in: query
           schema: { type: string, enum: [created_at, -created_at, required_date, -required_date, estimated_amount, -estimated_amount], default: -created_at }
       responses:
         '200':
-          description: Requests (with `project(s)` and `requester`; monetary fields are omitted for Shopkeepers)
+          description: List rows with project names and a short requester. Payment details, items, approvals, and attachments are on `GET /purchase-requests/{id}/`. Shopkeeper rows still include delivery items and omit money.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PaginatedPurchaseRequests' }
@@ -679,6 +683,54 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PurchaseRequestDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /purchase-requests/summary/:
+    get:
+      tags: [Purchase requests]
+      summary: Request list counts and totals
+      description: Chip counts for the caller’s visible requests, plus the estimated total for the active filter and search. Site engineers can pass `requester=me` to match the web list.
+      operationId: purchaseRequestsSummary
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - name: filter
+          in: query
+          schema: { type: string, enum: [all, waiting_on_me, mine, drafts, review, awaiting_pm, awaiting_finance, approved, done, rejected], default: all }
+        - name: requester
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Counts and the filtered estimated total
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /purchase-requests/dashboard/:
+    get:
+      tags: [Purchase requests]
+      summary: Dashboard totals and cards
+      description: KPI numbers, chart series, and the few request cards the dashboard shows. Pass `today` and `tz_offset` so month and day buckets match the browser.
+      operationId: purchaseRequestsDashboard
+      parameters:
+        - name: today
+          in: query
+          schema: { type: string, format: date }
+        - name: tz_offset
+          in: query
+          description: Minutes east of UTC
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Dashboard payload
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
         '400': { $ref: '#/components/responses/BadRequest' }
 
   /purchase-requests/duplicate-check/:

@@ -6,7 +6,7 @@ import { notify } from '@/lib/notify'
 import { useAuth } from '@/context/AuthContext'
 import { Button, LaborStatusBadge, PageHeader, useConfirm } from '@/components/ui'
 import { LABOR_CREATED_EVENT, NEW_LABOR_SEARCH } from '@/constants'
-import { fetchLaborRequests, formatDuration, isLaborManager, NEXT_LABOR_STATUS as NEXT, updateLaborRequest } from '@/services/labor'
+import { fetchLaborRequests, formatDuration, isLaborManager, NEXT_LABOR_STATUS as NEXT, peekLaborRequests, updateLaborRequest } from '@/services/labor'
 import { LABOR_STATUS_LABELS, type LaborRequest, type LaborStatus } from '@/types'
 import { useCalendarPreference } from '@/hooks/useCalendarPreference'
 import { formatDueLabel } from '@/utils'
@@ -50,13 +50,19 @@ function AssigneeField({ labor, onSaved }: { labor: LaborRequest; onSaved: () =>
 export function LaborList() {
   const { calendar } = useCalendarPreference()
   const { profile } = useAuth()
-  const [labor, setLabor] = useState<LaborRequest[]>([])
-  const [loading, setLoading] = useState(true)
+  const cachedLabor = peekLaborRequests()
+  const [labor, setLabor] = useState<LaborRequest[]>(cachedLabor ?? [])
+  const [loading, setLoading] = useState(!cachedLabor)
   const [filterKey, setFilterKey] = useState('active')
   const navigate = useNavigate()
   const confirm = useConfirm()
 
   async function load() {
+    const cached = peekLaborRequests()
+    if (cached) {
+      setLabor(cached)
+      setLoading(false)
+    }
     setLabor(await fetchLaborRequests())
     setLoading(false)
   }

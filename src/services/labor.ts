@@ -1,4 +1,5 @@
 import { backend, type LaborInput, type LaborPatch } from '@/api'
+import { cachedQuery, invalidateQueries, peekQuery } from '@/lib/queryCache'
 import type { AuditEvent, LaborRequest, LaborStatus } from '@/types'
 import { fetchAuditEvents } from './audit'
 
@@ -33,15 +34,26 @@ export function isLaborManager(role: string | undefined) {
   return role === 'admin' || role === 'ceo'
 }
 
+export function peekLaborRequests() {
+  return peekQuery<LaborRequest[]>('labor:list')
+}
+
 export async function fetchLaborRequests(): Promise<LaborRequest[]> {
-  const { data, error } = await backend.labor.list()
-  if (error) console.error('Error fetching labor requests:', error)
-  return data ?? []
+  const rows = await cachedQuery('labor:list', async () => {
+    const { data, error } = await backend.labor.list()
+    if (error) console.error('Error fetching labor requests:', error)
+    return data
+  }, { cacheIf: (data) => data != null })
+  return rows ?? peekLaborRequests() ?? []
 }
 
 export async function fetchLaborRequest(id: string): Promise<LaborRequest | null> {
-  const { data } = await backend.labor.get(id)
-  return data
+  const key = `labor:detail:${id}`
+  const labor = await cachedQuery(key, async () => {
+    const { data } = await backend.labor.get(id)
+    return data
+  }, { cacheIf: (data) => data != null })
+  return labor ?? peekQuery<LaborRequest>(key) ?? null
 }
 
 export function fetchLaborHistory(id: string): Promise<AuditEvent[]> {
@@ -49,12 +61,19 @@ export function fetchLaborHistory(id: string): Promise<AuditEvent[]> {
 }
 
 /** request_number comes from the server (LR-YYYY-0001) */
+function forgetLabor() {
+  invalidateQueries('labor')
+  invalidateQueries('audit')
+}
+
 export async function createLaborRequest(input: LaborInput) {
   const { error } = await backend.labor.create(input)
+  if (!error) forgetLabor()
   return { error: error?.message ?? null }
 }
 
 export async function updateLaborRequest(id: string, patch: LaborPatch) {
   const { error } = await backend.labor.update(id, patch)
+  if (!error) forgetLabor()
   return { error: error?.message ?? null }
 }

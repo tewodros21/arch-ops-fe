@@ -4,13 +4,17 @@ import clsx from 'clsx'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { differenceInCalendarDays, format, isSameDay, startOfDay, subDays } from 'date-fns'
 import { CalendarDays, Clock, Copy, HardHat, MapPin, MoreVertical } from 'lucide-react'
-import { fetchAuditEvents, fetchLaborRequests, fetchPurchaseRequests } from '@/services'
+import type { PurchaseDashboard } from '@/api'
+import { fetchAuditEvents, fetchLaborRequests, peekAuditEvents, peekLaborRequests } from '@/services'
+import { isLiveConnected, onLiveEvent, onLiveState } from '@/lib/live'
+import { invalidateQueries } from '@/lib/queryCache'
+import { fetchPurchaseDashboard, peekPurchaseDashboard, PURCHASE_SAVED_EVENT } from '@/services/requests'
 import { useAuth } from '@/context/AuthContext'
 import { Avatar, StatusBadge } from '@/components/ui'
 import { KpiCards } from '@/components/dashboard/KpiCards'
 import { SpendCharts } from '@/components/dashboard/SpendCharts'
 import { RangeSelect } from '@/components/dashboard/kit'
-import { COLORS, DONE, IN_REVIEW, isOverdue, money } from '@/components/dashboard/metrics'
+import { COLORS, DONE, isOverdue, money } from '@/components/dashboard/metrics'
 import { formatDuration } from '@/services/labor'
 import { useCalendarPreference } from '@/hooks/useCalendarPreference'
 import { formatDueLabel, projectLabel } from '@/utils'
@@ -39,7 +43,7 @@ const AWAITING_BY_ROLE: Record<Role, RequestStatus | null> = {
 
 const PIPELINE: { title: string; statuses: RequestStatus[] }[] = [
   { title: 'New', statuses: ['draft', 'proforma_received'] },
-  { title: 'In review', statuses: IN_REVIEW },
+  { title: 'In review', statuses: ['awaiting_pm', 'awaiting_finance'] },
   { title: 'Approved', statuses: ['approved'] },
   { title: 'Delivery & completed', statuses: ['purchased', 'partially_received', 'completed'] },
 ]
@@ -86,54 +90,84 @@ export function Dashboard() {
   const { profile } = useAuth()
   const { calendar } = useCalendarPreference()
   const t = useT()
-  const [requests, setRequests] = useState<PurchaseRequest[]>([])
-  const [labor, setLabor] = useState<LaborRequest[]>([])
-  const [activity, setActivity] = useState<AuditEvent[]>([])
-  const [loading, setLoading] = useState(true)
+  const cachedDashboard = peekPurchaseDashboard()
+  const [dashboard, setDashboard] = useState<PurchaseDashboard | null>(cachedDashboard ?? null)
+  const [labor, setLabor] = useState<LaborRequest[]>(() => peekLaborRequests() ?? [])
+  const [activity, setActivity] = useState<AuditEvent[]>(() => {
+    const since = startOfDay(subDays(new Date(), 89)).toISOString()
+    return peekAuditEvents({ since, limit: 1000 }) ?? []
+  })
+  const [loading, setLoading] = useState(!cachedDashboard)
   const [requestRangeDays, setRequestRangeDays] = useState(7)
   const [activityRangeDays, setActivityRangeDays] = useState(14)
 
   useEffect(() => {
+    const since = startOfDay(subDays(new Date(), 89)).toISOString()
+    const auditQuery = { since, limit: 1000 }
+    const cached = peekPurchaseDashboard()
+    if (cached) {
+      setDashboard(cached)
+      setLoading(false)
+    }
+    const cachedLabor = peekLaborRequests()
+    const cachedActivity = peekAuditEvents(auditQuery)
+    if (cachedLabor) setLabor(cachedLabor)
+    if (cachedActivity) setActivity(cachedActivity)
+
     async function load() {
       if (profile?.role === 'shopkeeper') {
-        setRequests(await fetchPurchaseRequests())
+        setDashboard(await fetchPurchaseDashboard())
         setLoading(false)
         return
       }
-      const since = startOfDay(subDays(new Date(), 89)).toISOString()
-      const [reqs, laborRows, events] = await Promise.all([
-        fetchPurchaseRequests(),
+      const [summary, laborRows, events] = await Promise.all([
+        fetchPurchaseDashboard(),
         fetchLaborRequests(),
-        fetchAuditEvents({ since, limit: 1000 }),
+        fetchAuditEvents(auditQuery),
       ])
-      setRequests(reqs)
+      setDashboard(summary)
       setLabor(laborRows)
       setActivity(events)
       setLoading(false)
     }
-    load()
+    void load()
+    function reload() {
+      void load()
+    }
+    window.addEventListener(PURCHASE_SAVED_EVENT, reload)
+    const stopLive = onLiveEvent((event) => {
+      if (event.type !== 'purchase') return
+      invalidateQueries('purchase')
+      reload()
+    })
+    const stopState = onLiveState((connected) => {
+      if (!connected) return
+      invalidateQueries('purchase')
+      reload()
+    })
+    const timer = window.setInterval(() => {
+      if (!document.hidden && !isLiveConnected()) reload()
+    }, 10000)
+    return () => {
+      window.removeEventListener(PURCHASE_SAVED_EVENT, reload)
+      window.clearInterval(timer)
+      stopLive()
+      stopState()
+    }
   }, [profile?.role])
 
   if (!profile) return null
 
   const isShopkeeper = profile.role === 'shopkeeper'
-  const scoped = profile.role === 'site_engineer'
-    ? requests.filter((request) => request.requester_id === profile.id)
-    : requests
   const awaitingStatus = AWAITING_BY_ROLE[profile.role]
-  const openDeliveries = scoped.filter((r) => r.status === 'purchased' || r.status === 'partially_received')
-  const deliveryView = scoped
-    .filter((r) => ['purchased', 'partially_received', 'completed'].includes(r.status))
-    .slice()
-    .sort((a, b) => Number(a.status === 'completed') - Number(b.status === 'completed'))
+  const openDeliveries = dashboard?.deliveries.filter((r) => r.status === 'purchased' || r.status === 'partially_received') ?? []
+  const deliveryView = dashboard?.deliveries ?? []
+  const shopkeeperKpis = dashboard?.kpis.shopkeeper
   const deliveryStatusGroups = [
-    { label: t('Ready'), statuses: ['purchased'] as RequestStatus[], color: 'var(--sun)' },
-    { label: t('Partial'), statuses: ['partially_received'] as RequestStatus[], color: 'var(--accent)' },
-    { label: t('Completed'), statuses: ['completed'] as RequestStatus[], color: 'var(--ink)' },
-  ].map((group) => ({
-    ...group,
-    count: scoped.filter((r) => group.statuses.includes(r.status)).length,
-  }))
+    { label: t('Ready'), count: shopkeeperKpis?.ready ?? 0, color: 'var(--sun)' },
+    { label: t('Partial'), count: shopkeeperKpis?.partial ?? 0, color: 'var(--accent)' },
+    { label: t('Completed'), count: shopkeeperKpis?.completed ?? 0, color: 'var(--ink)' },
+  ]
   const deliveryStatusTotal = deliveryStatusGroups.reduce((sum, group) => sum + group.count, 0)
   if (isShopkeeper) {
     return (
@@ -145,7 +179,7 @@ export function Dashboard() {
           <LanguageSwitch />
         </div>
 
-        <KpiCards profile={profile} requests={requests} scoped={scoped} labor={labor} loading={loading} />
+        <KpiCards profile={profile} snapshot={dashboard?.kpis ?? null} labor={labor} loading={loading} />
 
         <section className="rounded-[1.75rem] bg-white p-6">
           <div className="flex items-start justify-between gap-3">
@@ -228,45 +262,40 @@ export function Dashboard() {
     )
   }
 
-  const priority = (
-    awaitingStatus
-      ? requests.filter((r) => r.status === awaitingStatus)
-      : scoped.filter((r) => !DONE.includes(r.status) && r.status !== 'rejected')
-  )
-    .slice()
-    .sort((a, b) => (a.required_date ?? '9999').localeCompare(b.required_date ?? '9999'))
+  const priority = dashboard?.priority.items ?? []
+  const priorityCount = dashboard?.priority.count ?? 0
 
   // ── Request volume for the selected range ──
   const today = startOfDay(new Date())
   const requestRangeStart = startOfDay(subDays(today, requestRangeDays - 1))
+  const volumeByDate = new Map((dashboard?.volume ?? []).map((row) => [row.date, row]))
   const bucketSize = requestRangeDays > 30 ? 7 : 1
   const bucketCount = Math.ceil(requestRangeDays / bucketSize)
   const volume = Array.from({ length: bucketCount }, (_, i) => {
     const start = subDays(today, requestRangeDays - 1 - i * bucketSize)
     const end = i === bucketCount - 1 ? today : subDays(today, requestRangeDays - 1 - i * bucketSize - (bucketSize - 1))
-    const onBucket = scoped.filter((r) => {
-      if (!r.created_at) return false
-      const created = startOfDay(new Date(r.created_at))
-      return created >= start && created <= end
-    })
+    const days: string[] = []
+    for (let cursor = start; cursor <= end; cursor = subDays(cursor, -1)) days.push(format(cursor, 'yyyy-MM-dd'))
+    const onBucket = days.map((day) => volumeByDate.get(day)).filter((row): row is NonNullable<typeof row> => !!row)
     return {
       day: bucketSize === 1 ? format(start, requestRangeDays <= 7 ? 'EEE' : 'MMM d') : `${format(start, 'MMM d')}–${format(end, 'd')}`,
-      approved: onBucket.filter((r) => DONE.includes(r.status)).length,
-      review: onBucket.filter((r) => IN_REVIEW.includes(r.status)).length,
-      other: onBucket.filter((r) => !DONE.includes(r.status) && !IN_REVIEW.includes(r.status)).length,
+      approved: onBucket.reduce((sum, row) => sum + row.approved, 0),
+      review: onBucket.reduce((sum, row) => sum + row.review, 0),
+      other: onBucket.reduce((sum, row) => sum + row.other, 0),
     }
   })
-  const currentCount = scoped.filter((r) => !!r.created_at && new Date(r.created_at) >= requestRangeStart).length
+  const dayCount = (from: Date, to: Date) =>
+    (dashboard?.volume ?? [])
+      .filter((row) => {
+        const day = startOfDay(new Date(`${row.date}T00:00`))
+        return day >= from && day < to
+      })
+      .reduce((sum, row) => sum + row.approved + row.review + row.other, 0)
+  const currentCount = dayCount(requestRangeStart, subDays(today, -1))
   const previousStart = subDays(requestRangeStart, requestRangeDays)
-  const previousCount = scoped.filter((r) => {
-    if (!r.created_at) return false
-    const d = new Date(r.created_at)
-    return d >= previousStart && d < requestRangeStart
-  }).length
+  const previousCount = dayCount(previousStart, requestRangeStart)
   const trend = previousCount === 0 ? null : Math.round(((currentCount - previousCount) / previousCount) * 100)
-  const approvedSpend = scoped
-    .filter((r) => DONE.includes(r.status))
-    .reduce((sum, r) => sum + Number(r.approved_amount ?? r.estimated_amount ?? 0), 0)
+  const approvedSpend = dashboard?.approved_spend ?? 0
 
   // ── Activity heatmap: time slot × day ──
   const activityRangeStart = startOfDay(subDays(today, activityRangeDays - 1))
@@ -286,7 +315,7 @@ export function Dashboard() {
 
   return (
     <div className="space-y-4">
-      <KpiCards profile={profile} requests={requests} scoped={scoped} labor={labor} loading={loading} />
+      <KpiCards profile={profile} snapshot={dashboard?.kpis ?? null} labor={labor} loading={loading} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-[1.1fr_1.25fr_0.9fr]">
         {/* Request volume */}
@@ -390,12 +419,12 @@ export function Dashboard() {
               <h2 className="text-2xl font-normal text-[var(--ink)]">{awaitingStatus ? 'Awaiting you' : 'Open requests'}</h2>
               <p className="mt-1 text-xs text-slate-500">{ROLE_LABELS[profile.role]} queue</p>
             </div>
-            <span className="text-4xl font-medium text-[var(--ink)]">{priority.length}</span>
+            <span className="text-4xl font-medium text-[var(--ink)]">{priorityCount}</span>
           </div>
           <div className="mt-5 space-y-5">
             {loading && <p className="text-sm text-slate-500">Loading…</p>}
             {!loading && priority.length === 0 && <p className="text-sm text-slate-500">You're all caught up.</p>}
-            {priority.slice(0, 3).map((r) => (
+            {priority.map((r) => (
               <Link key={r.id} to={`/requests/${r.id}`} className="focus-ring block rounded-lg">
                 <p className="truncate text-[15px] text-[var(--ink)]">{r.title}</p>
                 <div className="mt-0.5 flex items-center justify-between text-xs text-slate-500">
@@ -414,25 +443,27 @@ export function Dashboard() {
       {/* Pipeline board */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {PIPELINE.map((col) => {
-          const items = scoped.filter((r) => col.statuses.includes(r.status))
+          const column = dashboard?.pipeline[col.title]
+          const items = column?.items ?? []
+          const count = column?.count ?? 0
           return (
             <div key={col.title} className="min-w-0">
               <div className="mb-3 flex items-center gap-3 px-1">
                 <h3 className="text-2xl font-normal text-[var(--ink)]">{col.title}</h3>
                 <span className="flex h-8 min-w-8 items-center justify-center rounded-full bg-white px-2 text-sm text-[var(--ink)]">
-                  {items.length}
+                  {count}
                 </span>
               </div>
               <div className="space-y-3">
-                {items.slice(0, 3).map((r) => (
+                {items.map((r) => (
                   <RequestCard key={r.id} request={r} calendar={calendar} />
                 ))}
-                {!loading && items.length === 0 && (
+                {!loading && count === 0 && (
                   <p className="rounded-[1.5rem] border border-dashed border-black/10 px-5 py-8 text-center text-sm text-slate-400">Nothing here</p>
                 )}
-                {items.length > 3 && (
+                {count > 3 && (
                   <Link to="/requests" className="block px-1 text-sm text-[var(--ink-soft)] hover:text-[var(--accent)]">
-                    +{items.length - 3} more
+                    +{count - 3} more
                   </Link>
                 )}
               </div>
@@ -441,7 +472,7 @@ export function Dashboard() {
         })}
       </div>
 
-      <SpendCharts scoped={scoped} loading={loading} />
+      <SpendCharts data={dashboard} loading={loading} />
 
       {activeLabor.length > 0 && (
         <section>

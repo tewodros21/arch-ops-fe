@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { flushSync } from 'react-dom'
 import { backend, type ApiError } from '@/api'
 import { clearPendingProfilePhoto } from '@/lib/firstLoginSetup'
+import { clearQueries, invalidateQueries } from '@/lib/queryCache'
 import type { Profile } from '@/types'
 
 interface AuthState {
@@ -20,6 +21,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
 
   async function loadProfile() {
+    invalidateQueries('auth:me')
     setProfile(await backend.auth.me())
   }
 
@@ -31,7 +33,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return backend.auth.onChange((signedIn) => {
       if (signedIn) loadProfile()
-      else setProfile(null)
+      else {
+        clearQueries()
+        setProfile(null)
+      }
     })
   }, [])
 
@@ -52,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function signOut() {
     clearPendingProfilePhoto()
     await backend.auth.signOut()
+    clearQueries()
     setProfile(null)
   }
 

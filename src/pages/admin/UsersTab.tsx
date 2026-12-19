@@ -8,7 +8,7 @@ import { NEW_USER_SEARCH, PROFILE_UPDATED_EVENT, USER_CREATED_EVENT } from '@/co
 import { useAuth } from '@/context/AuthContext'
 import { notify } from '@/lib/notify'
 import { focusFormField } from '@/lib/focusField'
-import { deleteUser, fetchProjects, fetchTeam, updateProfile } from '@/services'
+import { deleteUser, fetchProjects, fetchTeam, forgetTeam, updateProfile } from '@/services'
 import { getInitials } from '@/utils'
 import { ROLE_LABELS, type Profile, type Project, type Role } from '@/types'
 import { EmptyCard, ListCard } from './shared'
@@ -41,13 +41,17 @@ export function UsersTab() {
         setLoading(false)
       })
     }
+    function reload() {
+      forgetTeam()
+      load()
+    }
     load()
     // The Add user modal lives in the layout; reload when it creates someone
-    window.addEventListener(USER_CREATED_EVENT, load)
-    window.addEventListener(PROFILE_UPDATED_EVENT, load)
+    window.addEventListener(USER_CREATED_EVENT, reload)
+    window.addEventListener(PROFILE_UPDATED_EVENT, reload)
     return () => {
-      window.removeEventListener(USER_CREATED_EVENT, load)
-      window.removeEventListener(PROFILE_UPDATED_EVENT, load)
+      window.removeEventListener(USER_CREATED_EVENT, reload)
+      window.removeEventListener(PROFILE_UPDATED_EVENT, reload)
     }
   }, [])
 

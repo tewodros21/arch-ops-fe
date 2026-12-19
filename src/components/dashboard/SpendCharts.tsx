@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { format, isSameMonth, startOfMonth, subMonths } from 'date-fns'
-import type { PurchaseRequest, RequestStatus } from '@/types'
+import { format, startOfMonth, subMonths } from 'date-fns'
+import type { PurchaseDashboard, SpendRow } from '@/api'
+import type { RequestStatus } from '@/types'
 import { ChartCard, EmptyChart, Legend, MoneyTooltip, RangeSelect } from './kit'
-import { approvedValue, AXIS_TICK, COLORS, compactMoney, DONE, IN_REVIEW, money, PAID, paidValue } from './metrics'
+import { AXIS_TICK, COLORS, compactMoney, IN_REVIEW, money, PAID } from './metrics'
 
 const SPEND_SERIES = [
   { key: 'approved', name: 'Approved', color: COLORS.accent },
@@ -19,7 +20,6 @@ const STATUS_GROUPS: { label: string; statuses: RequestStatus[]; color: string; 
   { label: 'Rejected', statuses: ['rejected'], color: COLORS.stone, to: '/requests?status=rejected' },
 ]
 
-const TOP_N = 5
 const TREND_OPTIONS = [
   { value: 3, label: 'Last 3 months' },
   { value: 6, label: 'Last 6 months' },
@@ -27,65 +27,36 @@ const TREND_OPTIONS = [
   { value: 24, label: 'Last 24 months' },
 ]
 
-type SpendRow = { name: string; fullName: string; approved: number; paid: number }
-
-function shorten(s: string, max: number) {
-  return s.length > max ? `${s.slice(0, max - 1)}…` : s
-}
-
-function spendBy(requests: PurchaseRequest[], keyOf: (r: PurchaseRequest) => string, max: number): SpendRow[] {
-  const rows = new Map<string, SpendRow>()
-  for (const r of requests) {
-    if (!DONE.includes(r.status)) continue
-    const key = keyOf(r)
-    const row = rows.get(key) ?? { name: shorten(key, max), fullName: key, approved: 0, paid: 0 }
-    row.approved += approvedValue(r)
-    row.paid += paidValue(r)
-    rows.set(key, row)
-  }
-  return [...rows.values()].sort((a, b) => b.approved - a.approved).slice(0, TOP_N)
-}
-
-/** Multi-project requests split their value across projects by each project's share of the items */
-function spendByProject(requests: PurchaseRequest[]): SpendRow[] {
-  const rows = new Map<string, SpendRow>()
-  for (const r of requests) {
-    if (!DONE.includes(r.status)) continue
-    const names = new Map((r.projects ?? (r.project ? [r.project] : [])).map((p) => [p.id, p.name]))
-    const shares = r.project_shares && Object.keys(r.project_shares).length ? r.project_shares : { [r.project_id]: 1 }
-    for (const [id, share] of Object.entries(shares)) {
-      const key = names.get(id) ?? r.project?.name ?? 'No project'
-      const row = rows.get(key) ?? { name: shorten(key, 16), fullName: key, approved: 0, paid: 0 }
-      row.approved += approvedValue(r) * share
-      row.paid += paidValue(r) * share
-      rows.set(key, row)
-    }
-  }
-  return [...rows.values()].sort((a, b) => b.approved - a.approved).slice(0, TOP_N)
-}
-
-export function SpendCharts({ scoped, loading }: { scoped: PurchaseRequest[]; loading: boolean }) {
+export function SpendCharts({
+  data,
+  loading,
+}: {
+  data: Pick<PurchaseDashboard, 'spend_by_project' | 'spend_by_department' | 'status_groups' | 'monthly'> | null
+  loading: boolean
+}) {
   const [trendMonths, setTrendMonths] = useState(6)
-  const byProject = spendByProject(scoped)
-  const byDepartment = spendBy(scoped, (r) => r.department?.trim() || 'Unassigned', 12)
+  const byProject: SpendRow[] = data?.spend_by_project ?? []
+  const byDepartment: SpendRow[] = data?.spend_by_department ?? []
 
   // ── Monthly trend: approved value by month raised, paid value by month purchased ──
   const thisMonth = startOfMonth(new Date())
   const months = Array.from({ length: trendMonths }, (_, i) => subMonths(thisMonth, trendMonths - 1 - i))
-  const trend = months.map((m) => ({
-    month: format(m, 'MMM'),
-    fullName: format(m, 'MMMM yyyy'),
-    approved: scoped.filter((r) => !!r.created_at && isSameMonth(new Date(r.created_at), m)).reduce((s, r) => s + approvedValue(r), 0),
-    paid: scoped.filter((r) => {
-      const updatedAt = r.updated_at ?? r.created_at
-      return !!updatedAt && isSameMonth(new Date(updatedAt), m)
-    }).reduce((s, r) => s + paidValue(r), 0),
-  }))
+  const monthly = new Map((data?.monthly ?? []).map((row) => [`${row.year}-${row.month}`, row]))
+  const trend = months.map((m) => {
+    const row = monthly.get(`${m.getFullYear()}-${m.getMonth() + 1}`)
+    return {
+      month: format(m, 'MMM'),
+      fullName: format(m, 'MMMM yyyy'),
+      approved: row?.approved ?? 0,
+      paid: row?.paid ?? 0,
+    }
+  })
   const trendApproved = trend.reduce((s, t) => s + t.approved, 0)
   const trendPaid = trend.reduce((s, t) => s + t.paid, 0)
 
   // ── Requests by status group ──
-  const groups = STATUS_GROUPS.map((g) => ({ ...g, count: scoped.filter((r) => g.statuses.includes(r.status)).length }))
+  const counts = new Map((data?.status_groups ?? []).map((group) => [group.label, group.count]))
+  const groups = STATUS_GROUPS.map((g) => ({ ...g, count: counts.get(g.label) ?? 0 }))
   const total = groups.reduce((s, g) => s + g.count, 0)
 
   const topProject = byProject[0]

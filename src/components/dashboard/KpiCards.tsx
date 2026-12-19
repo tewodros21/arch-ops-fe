@@ -1,32 +1,11 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
-import { isSameMonth } from 'date-fns'
 import { AlarmClock, BadgeCheck, HardHat, Hourglass, Inbox, Package, ShoppingBag, Truck, type LucideIcon } from 'lucide-react'
-import { STATUS_LABELS, type LaborRequest, type Profile, type PurchaseRequest, type RequestStatus, type Role } from '@/types'
-import { approvedValue, compactMoney, DONE, IN_REVIEW, isOverdue, isStuck, money, PAID, STUCK_HOURS } from './metrics'
+import type { DashboardKpis } from '@/api'
+import { STATUS_LABELS, type LaborRequest, type Profile } from '@/types'
+import { compactMoney, money, STUCK_HOURS } from './metrics'
 import { useT } from '@/lib/i18n'
-
-const DELIVERY_OPEN: RequestStatus[] = ['purchased', 'partially_received']
-
-function remainingQuantity(request: PurchaseRequest) {
-  return (request.items ?? []).reduce((sum, item) => sum + Number(item.quantity_remaining ?? item.quantity ?? 0), 0)
-}
-
-/** Open deliveries past their required date (completed ones are done). */
-function isDeliveryOverdue(request: PurchaseRequest) {
-  if (!request.required_date || !DELIVERY_OPEN.includes(request.status)) return false
-  return new Date(`${request.required_date}T00:00`) < new Date(new Date().toDateString())
-}
-
-const AWAITING_BY_ROLE: Record<Role, RequestStatus | null> = {
-  admin: null,
-  ceo: null,
-  project_manager: 'awaiting_pm',
-  finance: 'awaiting_finance',
-  site_engineer: null,
-  shopkeeper: null,
-}
 
 // Full dollars read best, but big totals get the short form so tiles never overflow on phones
 function kpiMoney(n: number) {
@@ -43,33 +22,50 @@ interface Kpi {
   title?: string
 }
 
+const EMPTY: DashboardKpis = {
+  awaiting_status: null,
+  awaiting_count: 0,
+  awaiting_stuck: 0,
+  ready_to_purchase_count: 0,
+  ready_to_purchase_value: 0,
+  open_count: 0,
+  open_in_review: 0,
+  pending_count: 0,
+  pending_value: 0,
+  purchased_month_count: 0,
+  purchased_month_value: 0,
+  approved_count: 0,
+  approved_value: 0,
+  overdue_count: 0,
+  stuck_count: 0,
+  shopkeeper: { ready: 0, partial: 0, completed: 0, items_outstanding: 0, delayed: 0 },
+}
+
 export function KpiCards({
   profile,
-  requests,
-  scoped,
+  snapshot,
   labor,
   loading,
 }: {
   profile: Profile
-  requests: PurchaseRequest[]
-  scoped: PurchaseRequest[]
+  snapshot: DashboardKpis | null
   labor: LaborRequest[]
   loading: boolean
 }) {
   const t = useT()
-  const now = new Date()
+  const kpisData = snapshot ?? EMPTY
 
   if (profile.role === 'shopkeeper') {
-    const ready = scoped.filter((r) => r.status === 'purchased')
-    const partial = scoped.filter((r) => r.status === 'partially_received')
-    const completed = scoped.filter((r) => r.status === 'completed')
-    const open = scoped.filter((r) => DELIVERY_OPEN.includes(r.status))
-    const itemsOutstanding = open.reduce((sum, r) => sum + remainingQuantity(r), 0)
-    const delayed = open.filter(isDeliveryOverdue).length
+    const ready = kpisData.shopkeeper.ready
+    const partial = kpisData.shopkeeper.partial
+    const completed = kpisData.shopkeeper.completed
+    const open = ready + partial
+    const itemsOutstanding = kpisData.shopkeeper.items_outstanding
+    const delayed = kpisData.shopkeeper.delayed
     const kpis: Kpi[] = [
       {
         label: t('Ready for delivery'),
-        value: ready.length,
+        value: ready,
         sub: t('Waiting for receipt'),
         to: '/requests?status=done',
         icon: Truck,
@@ -77,21 +73,21 @@ export function KpiCards({
       },
       {
         label: t('Partially received'),
-        value: partial.length,
+        value: partial,
         sub: t('Quantities outstanding'),
         to: '/requests?status=done',
         icon: Hourglass,
       },
       {
         label: t('Completed deliveries'),
-        value: completed.length,
+        value: completed,
         sub: t('All quantities received'),
         to: '/requests?status=done',
         icon: BadgeCheck,
       },
       {
         label: t('Open deliveries'),
-        value: open.length,
+        value: open,
         sub: t('Ready and partial'),
         to: '/requests?status=done',
         icon: Inbox,
@@ -121,83 +117,63 @@ export function KpiCards({
     )
   }
 
-  const pending = scoped.filter((r) => IN_REVIEW.includes(r.status))
-  const pendingValue = pending.reduce((s, r) => s + Number(r.estimated_amount ?? 0), 0)
-
-  // The role's own stage, or a sensible stand-in for roles that don't approve
-  const awaitingStatus = AWAITING_BY_ROLE[profile.role]
+  const awaitingStatus = kpisData.awaiting_status
   let mine: Kpi
   if (awaitingStatus) {
-    const items = requests.filter((r) => r.status === awaitingStatus)
-    const stuck = items.filter((r) => isStuck(r, now)).length
     mine = {
       label: 'Awaiting my action',
-      value: items.length,
-      sub: stuck ? `${stuck} waiting over ${STUCK_HOURS}h` : `${STATUS_LABELS[awaitingStatus]}`,
+      value: kpisData.awaiting_count,
+      sub: kpisData.awaiting_stuck ? `${kpisData.awaiting_stuck} waiting over ${STUCK_HOURS}h` : `${STATUS_LABELS[awaitingStatus]}`,
       to: '/requests?status=waiting_on_me',
       icon: Inbox,
       tone: 'dark',
     }
   } else if (profile.role === 'admin') {
-    const items = requests.filter((r) => r.status === 'approved')
     mine = {
       label: 'Ready to purchase',
-      value: items.length,
-      sub: `${money(items.reduce((s, r) => s + approvedValue(r), 0))} approved`,
+      value: kpisData.ready_to_purchase_count,
+      sub: `${money(kpisData.ready_to_purchase_value)} approved`,
       to: '/requests?status=waiting_on_me',
       icon: ShoppingBag,
       tone: 'dark',
     }
   } else {
-    const items = scoped.filter((r) => !DONE.includes(r.status) && r.status !== 'rejected')
     mine = {
       label: 'My open requests',
-      value: items.length,
-      sub: `${items.filter((r) => IN_REVIEW.includes(r.status)).length} with approvers`,
+      value: kpisData.open_count,
+      sub: `${kpisData.open_in_review} with approvers`,
       to: '/requests?status=mine',
       icon: Inbox,
       tone: 'dark',
     }
   }
 
-  const purchasedThisMonth = scoped.filter((r) => {
-    const updatedAt = r.updated_at ?? r.created_at
-    return PAID.includes(r.status) && !!updatedAt && isSameMonth(new Date(updatedAt), now)
-  })
-  const purchasedValue = purchasedThisMonth.reduce((s, r) => s + Number(r.actual_amount ?? r.approved_amount ?? r.estimated_amount ?? 0), 0)
-
-  const approved = scoped.filter((r) => DONE.includes(r.status))
-  const approvedTotal = approved.reduce((s, r) => s + approvedValue(r), 0)
-
   const myLabor = profile.role === 'site_engineer' ? labor.filter((l) => l.requested_by === profile.id) : labor
   const activeLabor = myLabor.filter((l) => !['completed', 'cancelled'].includes(l.status))
   const workers = activeLabor.reduce((s, l) => s + Number(l.workers_required ?? 0), 0)
-
-  const overdue = scoped.filter((r) => r.status !== 'rejected' && isOverdue(r))
-  const stuck = scoped.filter((r) => isStuck(r, now) && !isOverdue(r))
-  const delayed = overdue.length + stuck.length
+  const delayed = kpisData.overdue_count + kpisData.stuck_count
 
   const kpis: Kpi[] = [
     mine,
     {
       label: 'Pending approvals',
-      value: pending.length,
-      sub: `${money(pendingValue)} in review`,
+      value: kpisData.pending_count,
+      sub: `${money(kpisData.pending_value)} in review`,
       to: '/requests?status=review',
       icon: Hourglass,
     },
     {
       label: 'Purchases this month',
-      value: purchasedThisMonth.length,
-      sub: `${money(purchasedValue)} spent`,
+      value: kpisData.purchased_month_count,
+      sub: `${money(kpisData.purchased_month_value)} spent`,
       to: '/requests?status=done',
       icon: ShoppingBag,
     },
     {
       label: 'Total approved',
-      value: kpiMoney(approvedTotal),
-      title: money(approvedTotal),
-      sub: `Across ${approved.length} request${approved.length === 1 ? '' : 's'}`,
+      value: kpiMoney(kpisData.approved_value),
+      title: money(kpisData.approved_value),
+      sub: `Across ${kpisData.approved_count} request${kpisData.approved_count === 1 ? '' : 's'}`,
       to: '/requests?status=approved',
       icon: BadgeCheck,
     },
@@ -211,7 +187,7 @@ export function KpiCards({
     {
       label: 'Delayed',
       value: delayed,
-      sub: delayed ? `${overdue.length} overdue · ${stuck.length} stuck ${STUCK_HOURS}h+` : 'Nothing slipping',
+      sub: delayed ? `${kpisData.overdue_count} overdue · ${kpisData.stuck_count} stuck ${STUCK_HOURS}h+` : 'Nothing slipping',
       to: '/requests',
       icon: AlarmClock,
       tone: delayed ? 'alert' : undefined,

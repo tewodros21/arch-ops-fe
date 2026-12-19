@@ -73,6 +73,10 @@ export function getRefreshToken() {
   return refreshJwt
 }
 
+export function getAccessToken() {
+  return accessJwt
+}
+
 /** Marks this tab signed in/out and notifies listeners when the flag flips */
 export function setSession(signedIn: boolean, opts?: { quiet?: boolean }) {
   const wasSignedIn = readSignedInFlag()
@@ -272,6 +276,11 @@ export async function request<T>(method: string, path: string, opts: Options = {
   if (res.status === 204) return { data: null, error: null }
   const text = await res.text()
   return { data: (text ? JSON.parse(text) : null) as T, error: null }
+}
+
+/** One page of a list. The request list and search use this instead of loading every row. */
+export async function page<T>(path: string, query: Query = {}): Promise<Result<Page<T>>> {
+  return request<Page<T>>('GET', path, { query: { page_size: 30, ...query } })
 }
 
 /** Follows "next" links until every row (or `max` rows) is loaded */

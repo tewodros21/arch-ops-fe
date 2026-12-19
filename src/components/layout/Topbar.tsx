@@ -1,28 +1,18 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Bell, SlidersHorizontal } from 'lucide-react'
 import { MarqueeSearchInput } from '@/components/ui'
 import { STATUS_LABELS } from '@/constants/status'
 import { useAuth } from '@/context/AuthContext'
 import { useNotifications } from '@/hooks/useNotifications'
-import { EDITABLE_STATUSES } from '@/lib/workflow'
 import { notify } from '@/lib/notify'
-import { fetchPurchaseRequests, PURCHASE_SAVED_EVENT } from '@/services/requests'
+import { fetchPurchaseRequestPage, PURCHASE_SAVED_EVENT } from '@/services/requests'
 import type { PurchaseRequest } from '@/types'
 import { createActionFor } from './nav'
 import { NotificationsPanel } from './NotificationsPanel'
 
 function projectsOf(request: PurchaseRequest) {
   return request.projects ?? (request.project ? [request.project] : [])
-}
-
-function matchesQuery(request: PurchaseRequest, q: string) {
-  if (!q) return false
-  if (request.title.toLowerCase().includes(q)) return true
-  if (request.request_number.toLowerCase().includes(q)) return true
-  return projectsOf(request).some(
-    (project) => project.name.toLowerCase().includes(q) || project.code.toLowerCase().includes(q),
-  )
 }
 
 // On phones the menu and create action live in the bottom bar instead
@@ -33,27 +23,15 @@ export function Topbar() {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
-  const [requests, setRequests] = useState<PurchaseRequest[]>([])
+  const [suggestions, setSuggestions] = useState<PurchaseRequest[]>([])
+  const [searching, setSearching] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const rootRef = useRef<HTMLFormElement>(null)
+  const searchSeq = useRef(0)
   // A quiet heads-up when something new lands while the panel is closed
   const { items, unread, markRead, markAllRead, dismiss } = useNotifications(profile?.id, (n) => {
     if (!notifOpen) notify.info(n.title)
   })
-
-  useEffect(() => {
-    let alive = true
-    async function load() {
-      const rows = await fetchPurchaseRequests()
-      if (alive) setRequests(rows)
-    }
-    void load()
-    window.addEventListener(PURCHASE_SAVED_EVENT, load)
-    return () => {
-      alive = false
-      window.removeEventListener(PURCHASE_SAVED_EVENT, load)
-    }
-  }, [])
 
   useEffect(() => {
     function onPointerDown(event: MouseEvent) {
@@ -63,27 +41,47 @@ export function Topbar() {
     return () => document.removeEventListener('mousedown', onPointerDown)
   }, [])
 
-  const suggestions = useMemo(() => {
-    if (!profile) return []
-    const q = query.trim().toLowerCase()
-    if (q.length < 1) return []
-
-    const scoped = requests.filter((request) => {
-      if (profile.role === 'shopkeeper') {
-        return ['purchased', 'partially_received', 'completed'].includes(request.status)
-      }
-      const mine = request.requester_id === profile.id
-      if (profile.role === 'site_engineer') return mine
-      if (EDITABLE_STATUSES.includes(request.status)) return mine || profile.role === 'admin'
-      return true
-    })
-
-    return scoped.filter((request) => matchesQuery(request, q)).slice(0, 8)
-  }, [profile, query, requests])
+  useEffect(() => {
+    const q = query.trim()
+    setActive(0)
+    if (!profile || q.length < 1) {
+      setSuggestions([])
+      setSearching(false)
+      return
+    }
+    const seq = ++searchSeq.current
+    setSearching(true)
+    const timer = window.setTimeout(() => {
+      void fetchPurchaseRequestPage({
+        search: q,
+        page_size: 8,
+        requester: profile.role === 'site_engineer' ? 'me' : undefined,
+      }).then((page) => {
+        if (seq !== searchSeq.current) return
+        setSuggestions(page.results)
+        setSearching(false)
+      })
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [profile, query])
 
   useEffect(() => {
-    setActive(0)
-  }, [query])
+    function reload() {
+      const q = query.trim()
+      if (!profile || q.length < 1) return
+      const seq = ++searchSeq.current
+      void fetchPurchaseRequestPage({
+        search: q,
+        page_size: 8,
+        requester: profile.role === 'site_engineer' ? 'me' : undefined,
+      }).then((page) => {
+        if (seq !== searchSeq.current) return
+        setSuggestions(page.results)
+      })
+    }
+    window.addEventListener(PURCHASE_SAVED_EVENT, reload)
+    return () => window.removeEventListener(PURCHASE_SAVED_EVENT, reload)
+  }, [profile, query])
 
   if (!profile) return null
   const create = createActionFor(pathname, profile.role)
@@ -154,7 +152,9 @@ export function Topbar() {
             role="listbox"
             className="absolute top-[calc(100%+0.5rem)] left-0 right-0 z-30 overflow-hidden rounded-2xl border border-black/10 bg-white p-1.5 shadow-[0_16px_36px_rgba(24,20,18,0.14)]"
           >
-            {suggestions.length === 0 ? (
+            {searching && suggestions.length === 0 ? (
+              <p className="px-3 py-3 text-sm text-slate-500">Searching…</p>
+            ) : suggestions.length === 0 ? (
               <p className="px-3 py-3 text-sm text-slate-500">No matching purchase requests.</p>
             ) : (
               suggestions.map((request, index) => {

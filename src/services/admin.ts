@@ -1,11 +1,19 @@
 import { backend, type DepartmentInput, type NewUserInput, type ProfilePatch, type ProjectInput } from '@/api'
+import { cachedQuery, invalidateQueries } from '@/lib/queryCache'
 import type { Profile } from '@/types'
 
 // Admin screens get the full Result so they can tell "name taken" (conflict) and
 // "still has requests" (in_use) apart from other failures.
 
 export function fetchTeam(limit?: number) {
-  return backend.profiles.list({ limit })
+  const key = `team:${limit ?? 'all'}`
+  return cachedQuery(key, () => backend.profiles.list({ limit }), {
+    cacheIf: (result) => !result.error && !!result.data,
+  })
+}
+
+export function forgetTeam() {
+  invalidateQueries('team')
 }
 
 export function createUser(input: NewUserInput) {

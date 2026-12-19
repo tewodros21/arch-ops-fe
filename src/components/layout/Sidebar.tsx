@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import { ChevronRight, LogOut, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
-import { fetchTeam } from '@/services'
+import { fetchTeam, forgetTeam } from '@/services'
 import { useAuth } from '@/context/AuthContext'
 import { Avatar } from '@/components/ui'
 import { notify } from '@/lib/notify'
@@ -69,12 +69,16 @@ function SidebarPanel({ collapsed, onToggle, onClose }: { collapsed: boolean; on
     }
 
     void loadTeam()
-    window.addEventListener(USER_CREATED_EVENT, loadTeam)
-    window.addEventListener(PROFILE_UPDATED_EVENT, loadTeam)
+    function reloadTeam() {
+      forgetTeam()
+      void loadTeam()
+    }
+    window.addEventListener(USER_CREATED_EVENT, reloadTeam)
+    window.addEventListener(PROFILE_UPDATED_EVENT, reloadTeam)
     return () => {
       active = false
-      window.removeEventListener(USER_CREATED_EVENT, loadTeam)
-      window.removeEventListener(PROFILE_UPDATED_EVENT, loadTeam)
+      window.removeEventListener(USER_CREATED_EVENT, reloadTeam)
+      window.removeEventListener(PROFILE_UPDATED_EVENT, reloadTeam)
     }
   }, [teamExpanded])
 

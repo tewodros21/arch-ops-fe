@@ -7,6 +7,7 @@ import { backend } from '@/api'
 import { Avatar, PageHeader } from '@/components/ui'
 import { useAuth } from '@/context/AuthContext'
 import { notifyChatChanged } from '@/hooks/useChatUnread'
+import { isLiveConnected, onLiveEvent, onLiveState } from '@/lib/live'
 import { useCalendarPreference } from '@/hooks/useCalendarPreference'
 import { notify } from '@/lib/notify'
 import { fetchTeam } from '@/services'
@@ -36,9 +37,19 @@ export function Messages() {
   useEffect(() => {
     void loadConversations()
     const timer = window.setInterval(() => {
-      if (!document.hidden) void loadConversations()
+      if (!document.hidden && !isLiveConnected()) void loadConversations()
     }, LIST_POLL_MS)
-    return () => window.clearInterval(timer)
+    const stopLive = onLiveEvent((event) => {
+      if (event.type === 'chat.message' || event.type === 'chat.read') void loadConversations()
+    })
+    const stopState = onLiveState((connected) => {
+      if (connected) void loadConversations()
+    })
+    return () => {
+      window.clearInterval(timer)
+      stopLive()
+      stopState()
+    }
   }, [loadConversations])
 
   // Everyone the user can start a chat with
@@ -254,14 +265,25 @@ function Thread({
   const stickToBottom = useRef(true)
   const keepOffset = useRef<number | null>(null)
   const latest = useRef<string | null>(null)
+  const messagesRef = useRef(messages)
   latest.current = messages[messages.length - 1]?.created_at ?? null
+  messagesRef.current = messages
 
   const markRead = useCallback(async () => {
+    const previous = messagesRef.current
+    const readAt = new Date().toISOString()
+    const unreadHere = previous.filter((message) => message.sender_id === other.id && !message.read_at).length
+    setMessages((list) => list.map((message) => (
+      message.sender_id === other.id && !message.read_at ? { ...message, read_at: readAt } : message
+    )))
+    if (unreadHere) notifyChatChanged({ subtract: unreadHere })
     const { error } = await backend.chat.markRead(other.id)
-    if (!error) {
+    if (error) {
+      setMessages(previous)
       notifyChatChanged()
-      onChanged()
+      return
     }
+    onChanged()
   }, [other.id, onChanged])
 
   function append(incoming: ChatMessage[]) {
@@ -285,7 +307,7 @@ function Thread({
     })
 
     const timer = window.setInterval(async () => {
-      if (document.hidden) return
+      if (document.hidden || isLiveConnected()) return
       const after = latest.current
       const { data } = after
         ? await backend.chat.messages(other.id, { after })
@@ -293,13 +315,55 @@ function Thread({
       if (!active || !data) return
       append(data.results)
       if (data.results.some((m) => m.sender_id === other.id)) void markRead()
+      // Read receipts change existing rows, which `after` does not return.
+      const latestPage = await backend.chat.messages(other.id)
+      if (!active || !latestPage.data) return
+      const reads = new Map(latestPage.data.results.map((message) => [message.id, message.read_at]))
+      setMessages((list) => list.map((message) => {
+        const readAt = reads.get(message.id)
+        return readAt && readAt !== message.read_at ? { ...message, read_at: readAt } : message
+      }))
     }, THREAD_POLL_MS)
+
+    const stopLive = onLiveEvent((event) => {
+      if (event.type === 'chat.message') {
+        const message = event.message
+        const mine = message.sender_id === meId && message.recipient_id === other.id
+        const theirs = message.sender_id === other.id && message.recipient_id === meId
+        if (!mine && !theirs) return
+        if (mine) {
+          setMessages((list) => {
+            const withoutPending = list.filter((row) => !(row.id.startsWith('pending-') && row.body === message.body))
+            return withoutPending.some((row) => row.id === message.id) ? withoutPending : [...withoutPending, message]
+          })
+          return
+        }
+        append([message])
+        void markRead()
+      }
+      if (event.type === 'chat.read' && event.reader_id === other.id && event.sender_id === meId) {
+        setMessages((list) => list.map((message) => (
+          message.sender_id === meId && !message.read_at ? { ...message, read_at: event.read_at } : message
+        )))
+      }
+    })
+    const stopState = onLiveState((connected) => {
+      if (!connected || !active) return
+      backend.chat.messages(other.id).then(({ data }) => {
+        if (!active || !data) return
+        setMessages(data.results)
+        setHasMore(data.has_more)
+        if (data.results.some((message) => message.sender_id === other.id && !message.read_at)) void markRead()
+      })
+    })
 
     return () => {
       active = false
       window.clearInterval(timer)
+      stopLive()
+      stopState()
     }
-  }, [other.id, markRead])
+  }, [other.id, markRead, meId])
 
   // Follow new messages when already at the bottom; keep the place when loading older ones
   useLayoutEffect(() => {
@@ -332,16 +396,30 @@ function Thread({
     e?.preventDefault()
     const body = draft.trim()
     if (!body || sending) return
+    const pending: ChatMessage = {
+      id: `pending-${Date.now()}`,
+      sender_id: meId,
+      recipient_id: other.id,
+      body,
+      created_at: new Date().toISOString(),
+      read_at: null,
+    }
+    setDraft('')
     setSending(true)
+    stickToBottom.current = true
+    append([pending])
     const { data, error } = await backend.chat.send(other.id, body)
     setSending(false)
     if (error || !data) {
+      setMessages((list) => list.filter((message) => message.id !== pending.id))
+      setDraft(body)
       notify.error(error?.message ?? 'Could not send the message')
       return
     }
-    setDraft('')
-    stickToBottom.current = true
-    append([data])
+    setMessages((list) => {
+      const withoutPending = list.filter((message) => message.id !== pending.id)
+      return withoutPending.some((message) => message.id === data.id) ? withoutPending : [...withoutPending, data]
+    })
     onChanged()
   }
 

@@ -3,61 +3,41 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { differenceInCalendarDays } from 'date-fns'
 import { ChevronRight, Inbox, Plus, Search, X } from 'lucide-react'
 import { backend } from '@/api'
+import type { PurchaseListQuery, PurchaseListSummary } from '@/api'
 import { useAuth } from '@/context/AuthContext'
 import { purchaseRequestTotalTime } from '@/lib/approvalTimeline'
-import { canCreatePurchaseRequest, EDITABLE_STATUSES } from '@/lib/workflow'
+import { canCreatePurchaseRequest } from '@/lib/workflow'
 import { useT } from '@/lib/i18n'
+import { isLiveConnected, onLiveEvent, onLiveState } from '@/lib/live'
 import { notify } from '@/lib/notify'
-import { fetchPurchaseRequests, PURCHASE_SAVED_EVENT } from '@/services/requests'
+import { invalidateQueries } from '@/lib/queryCache'
+import {
+  fetchPurchaseListSummary,
+  fetchPurchaseRequestPage,
+  peekPurchaseListSummary,
+  peekPurchaseRequestPage,
+  PURCHASE_SAVED_EVENT,
+} from '@/services/requests'
 import { RemindReviewersControl, canShowRemindControl } from '@/components/requests/RemindReviewersControl'
 import { ViewReceiptChecks } from '@/components/requests/ViewReceiptChecks'
 import { Avatar, PageHeader, StatusBadge } from '@/components/ui'
-import type { Profile, PurchaseRequest, RequestStatus } from '@/types'
+import type { PurchaseRequest } from '@/types'
 import { useCalendarPreference } from '@/hooks/useCalendarPreference'
 import { formatCurrency, formatDueLabel, projectLabel } from '@/utils'
 
-type ListFilter = {
-  key: string
-  label: string
-  /** Status chips; null = All. Omitted when match() is used instead. */
-  statuses?: RequestStatus[] | null
-  match?: (r: PurchaseRequest, profile: Profile) => boolean
-}
+const PAGE_SIZE = 30
 
-/** Requests that need this person’s action (approve, finish draft, purchase, receive). */
-function isWaitingOnMe(r: PurchaseRequest, profile: Profile): boolean {
-  if (EDITABLE_STATUSES.includes(r.status) && r.requester_id === profile.id) return true
-
-  if (profile.role === 'project_manager') {
-    if (r.status !== 'awaiting_pm') return false
-    if (profile.has_all_projects) return true
-    const mine = new Set([...(profile.assigned_project_ids ?? []), ...(profile.project_ids ?? [])])
-    const projects = r.project_ids ?? (r.project_id ? [r.project_id] : [])
-    return projects.some((id) => mine.has(id))
-  }
-  if (profile.role === 'finance') {
-    return r.status === 'awaiting_finance' || r.status === 'approved'
-  }
-  if (profile.role === 'shopkeeper') {
-    return r.status === 'purchased' || r.status === 'partially_received'
-  }
-  if (profile.role === 'admin') {
-    return r.status === 'approved'
-  }
-  return false
-}
-
-const FILTERS: ListFilter[] = [
-  { key: 'all', label: 'All', statuses: null },
-  { key: 'waiting_on_me', label: 'Waiting on me', match: isWaitingOnMe },
-  { key: 'mine', label: 'My requests', match: (r, profile) => r.requester_id === profile.id },
-  { key: 'drafts', label: 'Drafts', statuses: ['draft', 'proforma_received'] },
-  { key: 'review', label: 'In review', statuses: ['awaiting_pm', 'awaiting_finance'] },
-  { key: 'awaiting_pm', label: 'Project Manager', statuses: ['awaiting_pm'] },
-  { key: 'awaiting_finance', label: 'Finance', statuses: ['awaiting_finance'] },
-  { key: 'approved', label: 'Approved', statuses: ['approved'] },
-  { key: 'done', label: 'Delivery & completed', statuses: ['purchased', 'partially_received', 'completed'] },
-  { key: 'rejected', label: 'Rejected', statuses: ['rejected'] },
+const FILTERS: { key: string; label: string; status?: string; waiting?: 'me'; mine?: boolean }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'waiting_on_me', label: 'Waiting on me', waiting: 'me' },
+  { key: 'mine', label: 'My requests', mine: true },
+  { key: 'drafts', label: 'Drafts', status: 'draft,proforma_received' },
+  { key: 'review', label: 'In review', status: 'awaiting_pm,awaiting_finance' },
+  { key: 'awaiting_pm', label: 'Project Manager', status: 'awaiting_pm' },
+  { key: 'awaiting_finance', label: 'Finance', status: 'awaiting_finance' },
+  { key: 'approved', label: 'Approved', status: 'approved' },
+  { key: 'done', label: 'Delivery & completed', status: 'purchased,partially_received,completed' },
+  { key: 'rejected', label: 'Rejected', status: 'rejected' },
 ]
 
 function dueText(r: PurchaseRequest, calendar: 'ethiopian' | 'gregorian') {
@@ -68,24 +48,72 @@ function dueText(r: PurchaseRequest, calendar: 'ethiopian' | 'gregorian') {
   return { text: formatDueLabel(r.required_date, calendar), late: false }
 }
 
+function listQuery(
+  role: string | undefined,
+  filter: (typeof FILTERS)[number],
+  search: string,
+  page: number,
+): PurchaseListQuery {
+  return {
+    page,
+    page_size: PAGE_SIZE,
+    search: search || undefined,
+    status: filter.status,
+    waiting: filter.waiting,
+    requester: filter.mine || role === 'site_engineer' ? 'me' : undefined,
+  }
+}
+
 export function RequestList() {
   const { profile } = useAuth()
   const { calendar } = useCalendarPreference()
   const t = useT()
-  const [requests, setRequests] = useState<PurchaseRequest[]>([])
-  const [loading, setLoading] = useState(true)
-  const [remindBusyId, setRemindBusyId] = useState<string | null>(null)
-  // Search and status live in the URL so the topbar search and sidebar card can drive them
   const [searchParams, setSearchParams] = useSearchParams()
   const search = searchParams.get('q') ?? ''
   const filterKey = searchParams.get('status') ?? 'all'
+  const isShopkeeper = profile?.role === 'shopkeeper'
+  const visibleFilters = isShopkeeper
+    ? FILTERS.filter((f) => ['all', 'waiting_on_me', 'mine', 'done'].includes(f.key))
+    : FILTERS
+  const filter = visibleFilters.find((f) => f.key === filterKey) ?? visibleFilters[0]
+  const initialQuery = profile ? listQuery(profile.role, filter, search, 1) : null
+  const initialPage = initialQuery ? peekPurchaseRequestPage(initialQuery) : undefined
+  const initialSummary = profile
+    ? peekPurchaseListSummary({
+        filter: filter.key,
+        search: search || undefined,
+        requester: profile.role === 'site_engineer' ? 'me' : undefined,
+      })
+    : undefined
+  const [requests, setRequests] = useState<PurchaseRequest[]>(initialPage?.results ?? [])
+  const [summary, setSummary] = useState<PurchaseListSummary | null>(initialSummary ?? null)
+  const [page, setPage] = useState(1)
+  const [hasMore, setHasMore] = useState(Boolean(initialPage?.next))
+  const [loading, setLoading] = useState(!initialPage)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [remindBusyId, setRemindBusyId] = useState<string | null>(null)
+  // Search and status live in the URL so the topbar search and sidebar card can drive them
 
   async function sendReminder(requestId: string) {
     if (remindBusyId) return
     setRemindBusyId(requestId)
+    setRequests((rows) =>
+      rows.map((row) =>
+        row.id === requestId && row.remind_status
+          ? { ...row, remind_status: { ...row.remind_status, can_remind: false } }
+          : row,
+      ),
+    )
     const { data, error } = await backend.purchases.remind(requestId)
     setRemindBusyId(null)
     if (error || !data) {
+      setRequests((rows) =>
+        rows.map((row) =>
+          row.id === requestId && row.remind_status
+            ? { ...row, remind_status: { ...row.remind_status, can_remind: true } }
+            : row,
+        ),
+      )
       notify.warning(error?.message || 'Could not send reminder')
       return
     }
@@ -113,54 +141,89 @@ export function RequestList() {
     setSearchParams(next, { replace: true })
   }
 
-  useEffect(() => {
-    async function load() {
-      setRequests(await fetchPurchaseRequests())
-      setLoading(false)
-    }
-    load()
-    // Reload when a request is created or edited from the modal over this page
-    window.addEventListener(PURCHASE_SAVED_EVENT, load)
-    return () => window.removeEventListener(PURCHASE_SAVED_EVENT, load)
-  }, [])
-
-  const isShopkeeper = profile?.role === 'shopkeeper'
   const canCreateRequest = canCreatePurchaseRequest(profile?.role)
 
-  // Drafts stay private to their requester (and admins)
-  const scoped = requests.filter((r) => {
-    if (isShopkeeper) return ['purchased', 'partially_received', 'completed'].includes(r.status)
-    const mine = r.requester_id === profile?.id
-    if (profile?.role === 'site_engineer') return mine
-    if (EDITABLE_STATUSES.includes(r.status)) return mine || profile?.role === 'admin'
-    return true
-  })
-  const visibleFilters = isShopkeeper
-    ? FILTERS.filter((f) => ['all', 'waiting_on_me', 'mine', 'done'].includes(f.key))
-    : FILTERS
-  const filter = visibleFilters.find((f) => f.key === filterKey) ?? visibleFilters[0]
-  const q = search.toLowerCase()
+  useEffect(() => {
+    if (!profile) return
+    const role = profile.role
+    let alive = true
+    async function load(nextPage: number, append: boolean) {
+      const query = listQuery(role, filter, search, nextPage)
+      const summaryQuery = {
+        filter: filter.key,
+        search: search || undefined,
+        requester: role === 'site_engineer' ? 'me' : undefined,
+      }
+      if (!append) {
+        const cachedPage = peekPurchaseRequestPage(query)
+        const cachedSummary = peekPurchaseListSummary(summaryQuery)
+        if (cachedPage) {
+          setRequests(cachedPage.results)
+          setHasMore(Boolean(cachedPage.next))
+          setPage(1)
+          setLoading(false)
+        } else setLoading(true)
+        if (cachedSummary) setSummary(cachedSummary)
+      } else setLoadingMore(true)
+      const [pageData, nextSummary] = await Promise.all([
+        fetchPurchaseRequestPage(query),
+        append ? Promise.resolve(null) : fetchPurchaseListSummary(summaryQuery),
+      ])
+      if (!alive) return
+      setRequests((rows) => (append ? [...rows, ...pageData.results] : pageData.results))
+      setHasMore(Boolean(pageData.next))
+      setPage(nextPage)
+      if (nextSummary) setSummary(nextSummary)
+      setLoading(false)
+      setLoadingMore(false)
+    }
+    void load(1, false)
+    function reload() {
+      void load(1, false)
+    }
+    window.addEventListener(PURCHASE_SAVED_EVENT, reload)
+    const stopLive = onLiveEvent((event) => {
+      if (event.type !== 'purchase') return
+      invalidateQueries('purchase')
+      reload()
+    })
+    const stopState = onLiveState((connected) => {
+      if (!connected) return
+      invalidateQueries('purchase')
+      reload()
+    })
+    const timer = window.setInterval(() => {
+      if (!document.hidden && !isLiveConnected()) reload()
+    }, 10000)
+    return () => {
+      alive = false
+      window.removeEventListener(PURCHASE_SAVED_EVENT, reload)
+      window.clearInterval(timer)
+      stopLive()
+      stopState()
+    }
+  }, [profile, filter.key, search])
 
-  function matchesFilter(f: ListFilter, r: PurchaseRequest) {
-    if (!profile) return false
-    if (f.match) return f.match(r, profile)
-    if (f.statuses == null) return true
-    return f.statuses.includes(r.status)
+  async function loadMore() {
+    if (!profile || loadingMore || !hasMore) return
+    setLoadingMore(true)
+    const pageData = await fetchPurchaseRequestPage(listQuery(profile.role, filter, search, page + 1))
+    setRequests((rows) => [...rows, ...pageData.results])
+    setHasMore(Boolean(pageData.next))
+    setPage((current) => current + 1)
+    setLoadingMore(false)
   }
 
-  const filtered = scoped.filter(
-    (r) =>
-      matchesFilter(filter, r) &&
-      (!q || r.title.toLowerCase().includes(q) || r.request_number.toLowerCase().includes(q) || (r.projects ?? (r.project ? [r.project] : [])).some((p) => p.name.toLowerCase().includes(q))),
-  )
-  const countFor = (f: ListFilter) => scoped.filter((r) => matchesFilter(f, r)).length
-  const total = filtered.reduce((sum, r) => sum + Number(r.estimated_amount ?? 0), 0)
+  const filtered = requests
+  const countFor = (key: string) => summary?.counts[key] ?? 0
+  const total = summary?.estimated_total ?? 0
+  const filteredCount = summary?.filtered_count ?? filtered.length
 
   return (
     <div className="space-y-5">
       <PageHeader
         title={t('Purchase requests')}
-        count={filtered.length}
+        count={filteredCount}
         actions={canCreateRequest && (
           <button
             type="button"
@@ -173,8 +236,8 @@ export function RequestList() {
         )}
         subtitle={
           isShopkeeper
-            ? `${filtered.filter((request) => request.status === 'purchased').length} in progress · ${filtered.filter((request) => request.status === 'completed').length} delivered`
-            : `${formatCurrency(Math.round(total))} estimated across ${filtered.length} request${filtered.length === 1 ? '' : 's'}`
+            ? `${summary?.purchased_count ?? 0} in progress · ${summary?.completed_count ?? 0} delivered`
+            : `${formatCurrency(Math.round(total))} estimated across ${filteredCount} request${filteredCount === 1 ? '' : 's'}`
         }
       />
 
@@ -194,7 +257,7 @@ export function RequestList() {
           {visibleFilters.map((f) => (
             <button key={f.key} className="chip focus-ring" aria-pressed={f.key === filter.key} onClick={() => setParam('status', f.key === 'all' ? null : f.key)}>
               {t(f.label)}
-              <span className="text-xs opacity-60">{countFor(f)}</span>
+              <span className="text-xs opacity-60">{countFor(f.key)}</span>
             </button>
           ))}
         </div>
@@ -227,7 +290,7 @@ export function RequestList() {
         )}
 
         <ul className="divide-y divide-black/[0.05]">
-          {filtered.map((r) => {
+          {!loading && filtered.map((r) => {
             const due = dueText(r, calendar)
             const totalTime = isShopkeeper ? null : purchaseRequestTotalTime(r)
             const showRemind =
@@ -297,6 +360,18 @@ export function RequestList() {
             )
           })}
         </ul>
+        {hasMore && !loading && (
+          <div className="border-t border-black/[0.06] px-6 py-4 text-center">
+            <button
+              type="button"
+              onClick={() => void loadMore()}
+              disabled={loadingMore}
+              className="focus-ring rounded-full bg-[var(--canvas)] px-5 py-2 text-sm font-semibold text-[var(--ink)] disabled:opacity-60"
+            >
+              {loadingMore ? t('Loading requests…') : 'Show more'}
+            </button>
+          </div>
+        )}
       </section>
     </div>
   )

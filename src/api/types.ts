@@ -154,6 +154,76 @@ export interface PurchaseCountFilter {
   requesterId?: string
 }
 
+export interface PurchaseListQuery {
+  page?: number
+  page_size?: number
+  search?: string
+  status?: string
+  requester?: string
+  waiting?: 'me'
+  ordering?: string
+}
+
+export interface PurchaseListPage {
+  count: number
+  next: string | null
+  previous: string | null
+  results: PurchaseRequest[]
+}
+
+export interface PurchaseListSummary {
+  counts: Record<string, number>
+  filtered_count: number
+  estimated_total: number | null
+  purchased_count: number
+  completed_count: number
+}
+
+export interface SpendRow {
+  name: string
+  fullName: string
+  approved: number
+  paid: number
+}
+
+export interface DashboardKpis {
+  awaiting_status: RequestStatus | null
+  awaiting_count: number
+  awaiting_stuck: number
+  ready_to_purchase_count: number
+  ready_to_purchase_value: number
+  open_count: number
+  open_in_review: number
+  pending_count: number
+  pending_value: number
+  purchased_month_count: number
+  purchased_month_value: number
+  approved_count: number
+  approved_value: number
+  overdue_count: number
+  stuck_count: number
+  shopkeeper: {
+    ready: number
+    partial: number
+    completed: number
+    items_outstanding: number
+    delayed: number
+  }
+}
+
+export interface PurchaseDashboard {
+  kpis: DashboardKpis
+  approved_spend: number
+  volume: { date: string; approved: number; review: number; other: number }[]
+  priority: { count: number; items: PurchaseRequest[] }
+  pipeline: Record<string, { count: number; items: PurchaseRequest[] }>
+  spend_by_project: SpendRow[]
+  spend_by_department: SpendRow[]
+  status_groups: { label: string; count: number }[]
+  monthly: { year: number; month: number; approved: number; paid: number }[]
+  deliveries: PurchaseRequest[]
+}
+
 export interface AuditQuery {
   limit?: number
   /** ISO timestamp, inclusive */
@@ -225,8 +295,12 @@ export interface Backend {
   }
 
   purchases: {
-    /** Newest first, with project and requester */
+    /** Newest first, with project and requester. Loads every page; screens should prefer listPage. */
     list(): Promise<Result<PurchaseRequest[]>>
+    /** One page of visible requests */
+    listPage(query?: PurchaseListQuery): Promise<Result<PurchaseListPage>>
+    summary(query?: { filter?: string; search?: string; requester?: string }): Promise<Result<PurchaseListSummary>>
+    dashboard(query?: { today?: string; tz_offset?: number }): Promise<Result<PurchaseDashboard>>
     /** With items, approvals (+reviewer) and attachments (+uploader) */
     get(id: string): Promise<Result<PurchaseRequest>>
     count(filter: PurchaseCountFilter): Promise<Result<number>>

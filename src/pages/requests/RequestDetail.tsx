@@ -27,11 +27,16 @@ import {
 import { ACCEPT_ATTR, attachFile, formatBytes, openAttachment, validateFile } from '@/lib/storage'
 import {
   deletePurchaseRequest,
+  announcePurchaseSaved,
   loadPurchaseRequest,
+  peekPurchaseRequest,
+  rememberPurchaseRequest,
   PURCHASE_SAVED_EVENT,
   type PurchaseUnavailable,
 } from '@/services/requests'
-import { fetchPurchaseHistory } from '@/services/audit'
+import { fetchPurchaseHistory, peekPurchaseHistory } from '@/services/audit'
+import { isLiveConnected, onLiveEvent, onLiveState } from '@/lib/live'
+import { invalidateQueries } from '@/lib/queryCache'
 import { WaitlistPanel } from '@/components/requests/WaitlistPanel'
 import { TransportPanel } from '@/components/requests/TransportPanel'
 import { ATTACHMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS, ROLE_LABELS, type Approval, type ApprovalStage, type AttachmentType, type AuditEvent, type PurchaseAttachment, type PurchaseRequest } from '@/types'
@@ -45,10 +50,11 @@ export function RequestDetail() {
   const navigate = useNavigate()
   const confirm = useConfirm()
   const t = useT()
-  const [request, setRequest] = useState<PurchaseRequest | null>(null)
+  const cachedRequest = id ? peekPurchaseRequest(id) : undefined
+  const [request, setRequest] = useState<PurchaseRequest | null>(cachedRequest ?? null)
   const [unavailable, setUnavailable] = useState<PurchaseUnavailable | null>(null)
   const [unavailableMessage, setUnavailableMessage] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!cachedRequest)
   // Which action is running, so only that button spins
   const [busy, setBusy] = useState<string | null>(null)
   const [approvedAmount, setApprovedAmount] = useState<string | null>(null)
@@ -64,7 +70,7 @@ export function RequestDetail() {
   const [uploadBusy, setUploadBusy] = useState(false)
   const [paymentReceipt, setPaymentReceipt] = useState<File | null>(null)
   const [paymentReceiptBusy, setPaymentReceiptBusy] = useState(false)
-  const [history, setHistory] = useState<AuditEvent[]>([])
+  const [history, setHistory] = useState<AuditEvent[]>(() => (id ? peekPurchaseHistory(id) ?? [] : []))
   const [remindBusy, setRemindBusy] = useState(false)
   const markedViewRef = useRef<string | null>(null)
 
@@ -89,13 +95,44 @@ export function RequestDetail() {
     markedViewRef.current = null
     setApprovedAmount(null)
     setUploadProjectId('')
+    const cached = id ? peekPurchaseRequest(id) : undefined
+    if (cached) {
+      setRequest(cached)
+      setUnavailable(null)
+      setUnavailableMessage(null)
+      setLoading(false)
+    } else {
+      setRequest(null)
+      setLoading(true)
+    }
+    setHistory(id ? peekPurchaseHistory(id) ?? [] : [])
     load()
     // The edit modal lives in the layout; reload when it saves this request
     function onSaved(e: Event) {
       if ((e as CustomEvent<{ id: string }>).detail?.id === id) load()
     }
     window.addEventListener(PURCHASE_SAVED_EVENT, onSaved)
-    return () => window.removeEventListener(PURCHASE_SAVED_EVENT, onSaved)
+    const stopLive = onLiveEvent((event) => {
+      if (event.type !== 'purchase' || event.id !== id) return
+      invalidateQueries('purchase')
+      invalidateQueries('audit')
+      load()
+    })
+    const stopState = onLiveState((connected) => {
+      if (!connected) return
+      invalidateQueries('purchase')
+      invalidateQueries('audit')
+      load()
+    })
+    const timer = window.setInterval(() => {
+      if (!document.hidden && !isLiveConnected()) load()
+    }, 10000)
+    return () => {
+      window.removeEventListener(PURCHASE_SAVED_EVENT, onSaved)
+      window.clearInterval(timer)
+      stopLive()
+      stopState()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
@@ -107,8 +144,32 @@ export function RequestDetail() {
       (request.status === 'awaiting_finance' && profile.role === 'finance')
     if (!canMark || markedViewRef.current === id) return
     markedViewRef.current = id
+    const previous = request
+    setRequest((current) => {
+      if (!current) return current
+      const receipts = current.view_receipts ?? []
+      if (receipts.some((receipt) => receipt.viewer_id === profile.id)) return current
+      return {
+        ...current,
+        view_receipts: [
+          ...receipts,
+          {
+            viewer_id: profile.id,
+            viewer_name: profile.full_name,
+            viewer_role: profile.role,
+            viewed_at: new Date().toISOString(),
+          },
+        ],
+      }
+    })
     backend.purchases.markViewed(id).then(({ data }) => {
-      if (data) setRequest(data)
+      if (data) {
+        rememberPurchaseRequest(data)
+        setRequest(data)
+        return
+      }
+      rememberPurchaseRequest(previous)
+      setRequest(previous)
     })
   }, [id, loading, profile, request?.id, request?.status])
 
@@ -161,13 +222,26 @@ export function RequestDetail() {
   async function sendReminder() {
     if (!id || remindBusy || !remindStatus?.can_remind) return
     setRemindBusy(true)
+    setRequest((current) =>
+      current?.remind_status
+        ? { ...current, remind_status: { ...current.remind_status, can_remind: false } }
+        : current,
+    )
     const { data, error } = await backend.purchases.remind(id)
     setRemindBusy(false)
     if (error || !data) {
+      setRequest((current) =>
+        current?.remind_status
+          ? { ...current, remind_status: { ...current.remind_status, can_remind: true } }
+          : current,
+      )
       notify.warning(error?.message || 'Could not send reminder')
       return
     }
-    if (data.request) setRequest(data.request)
+    if (data.request) {
+      rememberPurchaseRequest(data.request)
+      setRequest(data.request)
+    }
     else {
       setRequest((current) =>
         current
@@ -300,16 +374,33 @@ export function RequestDetail() {
     }
   }
 
-  async function run(key: string, action: () => Promise<{ error: string | null }>, success: string, failure: string) {
+  async function run(
+    key: string,
+    action: () => Promise<{ error: string | null }>,
+    success: string,
+    failure: string,
+    preview?: (current: PurchaseRequest) => PurchaseRequest,
+  ) {
+    const previous = request
+    if (preview && request) {
+      const next = preview(request)
+      rememberPurchaseRequest(next)
+      setRequest(next)
+    }
     setBusy(key)
     const { error } = await action()
     setBusy(null)
     if (error) {
+      if (previous) {
+        rememberPurchaseRequest(previous)
+        setRequest(previous)
+      }
       notify.error(`${failure}: ${error}`)
       return false
     }
     notify.success(success)
-    load()
+    if (id) announcePurchaseSaved(id)
+    else load()
     return true
   }
 
@@ -323,7 +414,13 @@ export function RequestDetail() {
     })
     if (ok) {
       const next = role === 'project_manager' ? 'Finance' : 'the assigned Project Manager'
-      await run('submit', () => submitRequest(req.id), `Request submitted for ${next} review`, 'Could not submit this request')
+      await run(
+        'submit',
+        () => submitRequest(req.id),
+        `Request submitted for ${next} review`,
+        'Could not submit this request',
+        (current) => ({ ...current, status: role === 'project_manager' ? 'awaiting_finance' : 'awaiting_pm' }),
+      )
     }
   }
 
@@ -369,7 +466,21 @@ export function RequestDetail() {
       input: { label: 'Comment', placeholder: 'Anything the next reviewer should know', required: false },
     })
     if (comment === null) return
-    await run('approve', () => approveStage(req.id, comment, amount), 'Approved and moved to the next stage', 'Could not approve this request')
+    const otherPmPending = pendingPm.some((approval) => {
+      const mine = approval.project_id ? myProjectIds.has(approval.project_id) : !approval.reviewer_id || approval.reviewer_id === profile?.id
+      return !mine
+    })
+    await run(
+      'approve',
+      () => approveStage(req.id, comment, amount),
+      'Approved and moved to the next stage',
+      'Could not approve this request',
+      (current) => ({
+        ...current,
+        status: role === 'finance' ? 'approved' : otherPmPending ? current.status : 'awaiting_finance',
+        approved_amount: amount ?? current.approved_amount,
+      }),
+    )
   }
 
   async function handleReject() {
@@ -381,7 +492,13 @@ export function RequestDetail() {
       input: { label: 'Reason', placeholder: 'Why is this rejected?', required: true },
     })
     if (reason === null) return
-    await run('reject', () => rejectRequest(req.id, reason), 'Request rejected and the reason was saved', 'Could not reject this request')
+    await run(
+      'reject',
+      () => rejectRequest(req.id, reason),
+      'Request rejected and the reason was saved',
+      'Could not reject this request',
+      (current) => ({ ...current, status: 'rejected' }),
+    )
   }
 
   async function handleRecordPurchase() {
@@ -412,8 +529,20 @@ export function RequestDetail() {
     })
     if (!ok) return
     setBusy('purchase')
+    const previous = req
+    const preview = {
+      ...req,
+      status: 'purchased' as const,
+      actual_amount: amount,
+      on_credit: onCredit,
+      credit_due_date: onCredit ? creditDueDate || null : req.credit_due_date,
+    }
+    rememberPurchaseRequest(preview)
+    setRequest(preview)
     const { error } = await recordPurchase(req.id, amount, onCredit ? { dueDate: creditDueDate || null } : null)
     if (error) {
+      rememberPurchaseRequest(previous)
+      setRequest(previous)
       setBusy(null)
       notify.error(`Could not record the purchase: ${error}`)
       return
@@ -428,7 +557,7 @@ export function RequestDetail() {
     setPurchaseAmount('')
     setOnCredit(false)
     setCreditDueDate('')
-    load()
+    announcePurchaseSaved(req.id)
   }
 
   async function handleMarkPaid() {
@@ -444,7 +573,13 @@ export function RequestDetail() {
       tone: 'ink',
     })
     if (!ok) return
-    await run('paid', () => markCreditPaid(req.id), 'Credit purchase marked as paid', 'Could not mark this purchase as paid')
+    await run(
+      'paid',
+      () => markCreditPaid(req.id),
+      'Credit purchase marked as paid',
+      'Could not mark this purchase as paid',
+      (current) => ({ ...current, credit_paid_at: new Date().toISOString() }),
+    )
   }
 
   async function handleComplete() {
@@ -454,7 +589,15 @@ export function RequestDetail() {
       confirmLabel: t('Mark completed'),
       tone: 'accent',
     })
-    if (ok) await run('complete', () => completeRequest(req.id), t('Request marked as completed, all done here'), t('Could not complete this request'))
+    if (ok) {
+      await run(
+        'complete',
+        () => completeRequest(req.id),
+        t('Request marked as completed, all done here'),
+        t('Could not complete this request'),
+        (current) => ({ ...current, status: 'completed' }),
+      )
+    }
   }
 
   async function handleReceive() {
@@ -484,6 +627,25 @@ export function RequestDetail() {
       }))),
       t('Delivery quantities recorded'),
       t('Could not record this delivery'),
+      (current) => {
+        const added = new Map(receiptItems.map((item) => [item.purchase_item_id, item.quantity_received]))
+        const nextItems = (current.items ?? []).map((item) => {
+          const extra = added.get(item.id) ?? 0
+          if (!extra) return item
+          const received = Number(item.received_quantity ?? 0) + extra
+          return {
+            ...item,
+            received_quantity: received,
+            quantity_remaining: Math.max(0, Number(item.quantity) - received),
+          }
+        })
+        const complete = nextItems.length > 0 && nextItems.every((item) => Number(item.received_quantity ?? 0) >= Number(item.quantity))
+        return {
+          ...current,
+          items: nextItems,
+          status: complete ? current.status : 'partially_received',
+        }
+      },
     )
     if (saved) setReceiptQuantities({})
   }
