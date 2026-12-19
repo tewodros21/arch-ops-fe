@@ -9,8 +9,10 @@ import { useCalendarPreference } from '@/hooks/useCalendarPreference'
 import { notify } from '@/lib/notify'
 import { focusFormField } from '@/lib/focusField'
 import { phoneError, isValidPhone, PHONE_EXAMPLE } from '@/lib/phone'
+import { accountDigits, accountHint, bankAccountError, holderNameError } from '@/lib/ethiopianBanks'
 import { ACCEPT_ATTR, attachFile, formatBytes, validateFile } from '@/lib/storage'
 import { PhoneField } from './PhoneField'
+import { BankSelect } from './BankSelect'
 import { EDITABLE_STATUSES, submitRequest } from '@/lib/workflow'
 import { useAuth } from '@/context/AuthContext'
 import { formatCurrency } from '@/utils'
@@ -548,13 +550,13 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
     .map((id) => projects.find((p) => p.id === id))
     .filter((p): p is Project => !!p)
   const projectSearch = projectQuery.trim().toLowerCase()
-  /** Only list matches while typing — empty search keeps the list hidden */
+  /** Search only narrows the list; an empty search still shows every project */
   const filteredProjects = projectSearch
     ? projects.filter((p) => {
         const haystack = [p.name, p.code, p.location, p.client_name].filter(Boolean).join(' ').toLowerCase()
         return haystack.includes(projectSearch)
       })
-    : []
+    : projects
   const multiProject = form.project_ids.length > 1
   // Lines for a project that is no longer selected fall back to the first selected project
   const projectOf = (r: ItemRow) => (form.project_ids.includes(r.project_id) ? r.project_id : (form.project_ids[0] ?? ''))
@@ -613,9 +615,10 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
       return phoneError(accounts[0]?.account_number ?? '', `${prefix}Telebirr number`)
     }
     for (const [index, account] of accounts.entries()) {
-      if (account.account_number.trim() && !/^[\d\s+-]+$/.test(account.account_number.trim())) {
-        return `${prefix}Account ${index + 1}: use digits only for the account number`
-      }
+      const accountErr = bankAccountError(account.bank_name, account.account_number)
+      if (accountErr) return `${prefix}Account ${index + 1}: ${accountErr}`
+      const holderErr = holderNameError(account.account_holder_name)
+      if (holderErr) return `${prefix}Account ${index + 1}: ${holderErr}`
       const phoneErr = phoneError(account.phone_number, `${prefix}Account ${index + 1} phone`)
       if (phoneErr) return phoneErr
     }
@@ -1031,24 +1034,6 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
             label="Project Location"
             error={err(0, Boolean(form.title.trim()) && !form.project_ids.length) ? projectError : false}
           >
-            {selectedProjects.length > 0 && (
-              <ul className="mb-2 flex flex-wrap gap-2" aria-label="Selected projects">
-                {selectedProjects.map((p) => (
-                  <li key={p.id}>
-                    <button
-                      type="button"
-                      onClick={() => toggleProject(p.id)}
-                      className="focus-ring inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--ink)] bg-[var(--ink)] px-3 py-1.5 text-left text-xs font-medium text-white"
-                      aria-label={`Remove ${p.name}`}
-                    >
-                      <span className="truncate">{p.name}</span>
-                      {p.code ? <span className="shrink-0 text-white/55">{p.code}</span> : null}
-                      <X size={14} strokeWidth={2.5} className="shrink-0 opacity-80" aria-hidden />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
             <div className="space-y-2">
               {!loadingProjects && !projectLoadFailed && projects.length > 0 && (
                 <>
@@ -1114,8 +1099,8 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                   No active projects are available. Ask an admin to add or activate a project before creating a purchase request.
                 </p>
               )}
-              {projectSearch.length > 0 && (
-                <div className="max-h-56 space-y-2 overflow-y-auto rounded-2xl border border-black/10 bg-[var(--card)] p-2 sm:max-h-64">
+              {!loadingProjects && !projectLoadFailed && projects.length > 0 && (
+                <div className="grid max-h-56 grid-cols-1 gap-2 overflow-y-auto sm:max-h-64 sm:grid-cols-2">
                   {filteredProjects.map((p) => {
                     const active = form.project_ids.includes(p.id)
                     return (
@@ -1125,8 +1110,8 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                         onClick={() => toggleProject(p.id)}
                         aria-pressed={active}
                         className={clsx(
-                          'focus-ring flex w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-all',
-                          active ? 'border-[var(--ink)] bg-[var(--ink)] text-white' : 'border-transparent hover:border-black/20 hover:bg-[var(--canvas)]',
+                          'focus-ring flex items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-all',
+                          active ? 'border-[var(--ink)] bg-[var(--ink)] text-white' : 'border-black/10 hover:border-black/30',
                         )}
                       >
                         <span
@@ -1147,7 +1132,7 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                     )
                   })}
                   {filteredProjects.length === 0 && (
-                    <p className="px-2 py-3 text-sm text-slate-500">No projects match “{projectQuery.trim()}”.</p>
+                    <p className="px-2 py-3 text-sm text-slate-500 sm:col-span-2">No projects match “{projectQuery.trim()}”.</p>
                   )}
                 </div>
               )}
@@ -1523,29 +1508,32 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                                 )}
                               </div>
                               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <input
-                                  id={`bank-name-${index}`}
-                                  value={account.bank_name}
-                                  onChange={(e) => updateSupplierAccount(primaryProjectId, index, { bank_name: e.target.value })}
-                                  placeholder="Bank name, e.g. CBE"
-                                  aria-label={`Bank name for account ${index + 1}`}
-                                  className={clsx(inputClass, 'border-transparent')}
-                                />
-                                <input
-                                  id={`account-number-${index}`}
-                                  value={account.account_number}
-                                  onChange={(e) => updateSupplierAccount(primaryProjectId, index, { account_number: e.target.value })}
-                  inputMode="numeric"
-                                  placeholder="Account number"
-                                  aria-label={`Account number ${index + 1}`}
-                  className={clsx(inputClass, err(3, !!paymentError) ? 'border-[var(--accent)]' : 'border-transparent')}
-                />
+                <div id={`bank-name-${index}`}>
+                                  <BankSelect
+                                    value={account.bank_name}
+                                    onChange={(bank_name) => updateSupplierAccount(primaryProjectId, index, { bank_name })}
+                                    aria-label={`Bank name for account ${index + 1}`}
+                                    invalid={err(3, !account.bank_name.trim() && !!account.account_number.trim())}
+                                  />
+                                </div>
+                                <div>
+                                  <input
+                                    id={`account-number-${index}`}
+                                    value={account.account_number}
+                                    onChange={(e) => updateSupplierAccount(primaryProjectId, index, { account_number: accountDigits(e.target.value).slice(0, 16) })}
+                                    inputMode="numeric"
+                                    placeholder="Account number"
+                                    aria-label={`Account number ${index + 1}`}
+                                    className={clsx(inputClass, err(3, !!paymentError) ? 'border-[var(--accent)]' : 'border-transparent')}
+                                  />
+                                  <p className="mt-1 text-[11px] text-slate-500">{accountHint(account.bank_name)}</p>
+                                </div>
                                 <input
                                   value={account.account_holder_name}
                                   onChange={(e) => updateSupplierAccount(primaryProjectId, index, { account_holder_name: e.target.value })}
                                   placeholder="Account holder name"
                                   aria-label={`Account holder name ${index + 1}`}
-                                  className={clsx(inputClass, 'border-transparent')}
+                                  className={clsx(inputClass, err(3, !!holderNameError(account.account_holder_name)) ? 'border-[var(--accent)]' : 'border-transparent')}
                                 />
                                 <PhoneField
                                   value={account.phone_number}
@@ -1735,29 +1723,32 @@ export function NewRequestModal({ onClose, editId }: { onClose: () => void; edit
                                   )}
                                 </div>
                                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                  <input
-                                    id={`bank-name-${project.id}-${index}`}
-                                    value={account.bank_name}
-                                    onChange={(e) => updateSupplierAccount(project.id, index, { bank_name: e.target.value })}
-                                    placeholder="Bank name, e.g. CBE"
-                                    aria-label={`Bank name for account ${index + 1} (${project.name})`}
-                                    className={clsx(inputClass, 'border-transparent')}
-                                  />
-                                  <input
-                                    id={`account-number-${project.id}-${index}`}
-                                    value={account.account_number}
-                                    onChange={(e) => updateSupplierAccount(project.id, index, { account_number: e.target.value })}
-                                    inputMode="numeric"
-                                    placeholder="Account number"
-                                    aria-label={`Account number ${index + 1} (${project.name})`}
-                                    className={clsx(inputClass, err(3, !!paymentError) ? 'border-[var(--accent)]' : 'border-transparent')}
-                                  />
+                                  <div id={`bank-name-${project.id}-${index}`}>
+                                    <BankSelect
+                                      value={account.bank_name}
+                                      onChange={(bank_name) => updateSupplierAccount(project.id, index, { bank_name })}
+                                      aria-label={`Bank name for account ${index + 1} (${project.name})`}
+                                      invalid={err(3, !account.bank_name.trim() && !!account.account_number.trim())}
+                                    />
+                                  </div>
+                                  <div>
+                                    <input
+                                      id={`account-number-${project.id}-${index}`}
+                                      value={account.account_number}
+                                      onChange={(e) => updateSupplierAccount(project.id, index, { account_number: accountDigits(e.target.value).slice(0, 16) })}
+                                      inputMode="numeric"
+                                      placeholder="Account number"
+                                      aria-label={`Account number ${index + 1} (${project.name})`}
+                                      className={clsx(inputClass, err(3, !!paymentError) ? 'border-[var(--accent)]' : 'border-transparent')}
+                                    />
+                                    <p className="mt-1 text-[11px] text-slate-500">{accountHint(account.bank_name)}</p>
+                                  </div>
                                   <input
                                     value={account.account_holder_name}
                                     onChange={(e) => updateSupplierAccount(project.id, index, { account_holder_name: e.target.value })}
                                     placeholder="Account holder name"
                                     aria-label={`Account holder name ${index + 1} (${project.name})`}
-                                    className={clsx(inputClass, 'border-transparent')}
+                                    className={clsx(inputClass, err(3, !!holderNameError(account.account_holder_name)) ? 'border-[var(--accent)]' : 'border-transparent')}
                                   />
                                   <PhoneField
                                     value={account.phone_number}

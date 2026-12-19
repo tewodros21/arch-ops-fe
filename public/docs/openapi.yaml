@@ -1292,6 +1292,55 @@ paths:
                 properties:
                   deleted: { type: integer, example: 3 }
 
+  /push-tokens/:
+    post:
+      tags: [Notifications]
+      summary: Register this phone for lock-screen alerts
+      operationId: pushTokensRegister
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, example: 'ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]' }
+                platform: { type: string, enum: [android, ios, unknown], default: unknown }
+      responses:
+        '200':
+          description: Token saved for the signed-in user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  registered: { type: boolean, example: true }
+
+  /push-tokens/unregister/:
+    post:
+      tags: [Notifications]
+      summary: Stop lock-screen alerts for this phone
+      operationId: pushTokensUnregister
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, example: 'ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]' }
+      responses:
+        '200':
+          description: Token removed if it belonged to the signed-in user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  unregistered: { type: boolean, example: true }
+
 components:
   securitySchemes:
     cookieAuth:

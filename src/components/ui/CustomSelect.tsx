@@ -22,6 +22,7 @@ interface CustomSelectProps<T extends string = string> {
   className?: string
   buttonClassName?: string
   menuClassName?: string
+  listClassName?: string
   disabled?: boolean
 }
 
@@ -35,10 +36,11 @@ export function CustomSelect<T extends string = string>({
   className,
   buttonClassName,
   menuClassName,
+  listClassName,
   disabled = false,
 }: CustomSelectProps<T>) {
   const [open, setOpen] = useState(false)
-  const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number } | null>(null)
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -56,10 +58,20 @@ export function CustomSelect<T extends string = string>({
       if (!rect) return
       const width = Math.max(rect.width, 192)
       const left = Math.min(rect.left, window.innerWidth - width - 8)
+      const gap = 6
+      const margin = 8
+      const spaceBelow = window.innerHeight - rect.bottom - gap - margin
+      const spaceAbove = rect.top - gap - margin
+      const openUp = spaceBelow < 220 && spaceAbove > spaceBelow
+      const maxHeight = Math.max(140, Math.min(320, openUp ? spaceAbove : spaceBelow))
+      const top = openUp
+        ? Math.max(margin, rect.top - gap - maxHeight)
+        : rect.bottom + gap
       setMenuPos({
-        top: rect.bottom + 6,
-        left: Math.max(8, left),
+        top,
+        left: Math.max(margin, left),
         width,
+        maxHeight,
       })
     }
     place()
@@ -102,9 +114,12 @@ export function CustomSelect<T extends string = string>({
               'fixed z-[80] overflow-hidden rounded-2xl border border-black/10 bg-white p-1.5 shadow-[0_16px_36px_rgba(24,20,18,0.14)]',
               menuClassName,
             )}
-            style={{ top: menuPos.top, left: menuPos.left, minWidth: menuPos.width }}
+            style={{ top: menuPos.top, left: menuPos.left, minWidth: menuPos.width, maxHeight: menuPos.maxHeight }}
           >
-            <div className="max-h-60 space-y-0.5 overflow-y-auto">
+            <div
+              className={clsx('space-y-0.5 overflow-y-auto', listClassName ?? 'max-h-60')}
+              style={{ maxHeight: Math.max(120, menuPos.maxHeight - 12) }}
+            >
               {options.map((option) => {
                 const isSelected = option.value === value
                 return (
