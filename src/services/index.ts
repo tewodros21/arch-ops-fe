@@ -1,5 +1,4 @@
 export * from './requests'
-export * from './labor'
 export * from './audit'
 export * from './admin'
 export * from './site-employees'

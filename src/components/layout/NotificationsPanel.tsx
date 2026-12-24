@@ -67,7 +67,7 @@ export function NotificationsPanel({ items, onMarkRead, onMarkAllRead, onDismiss
 
   function open(n: AppNotification) {
     if (!n.is_read) onMarkRead(n.id)
-    navigate(n.link || '/dashboard')
+    navigate(n.link && !n.link.startsWith('/labor') ? n.link : '/dashboard')
     close()
   }
 

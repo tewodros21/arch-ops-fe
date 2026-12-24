@@ -1422,12 +1422,14 @@ export function RequestDetail() {
                   ))}
                 </ol>
               )}
-              <Link
-                to={`/audit?entity_type=purchase_request&entity_id=${req.id}`}
-                className="mt-4 inline-block text-xs font-semibold text-[var(--ink)] underline underline-offset-2"
-              >
-                Open in Audit log
-              </Link>
+              {(role === 'admin' || role === 'ceo') && (
+                <Link
+                  to={`/audit?entity_type=purchase_request&entity_id=${req.id}`}
+                  className="mt-4 inline-block text-xs font-semibold text-[var(--ink)] underline underline-offset-2"
+                >
+                  Open in Audit log
+                </Link>
+              )}
             </section>
           )}
 

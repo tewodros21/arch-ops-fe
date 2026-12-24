@@ -47,7 +47,7 @@ export function ProjectsTab() {
   async function remove(p: Project) {
     const ok = await confirm({
       title: `Delete ${p.name}?`,
-      body: 'Projects with purchase or labor requests cannot be deleted. Archive those instead so history stays intact.',
+      body: 'Projects with purchase requests cannot be deleted. Archive those instead so history stays intact.',
       confirmLabel: 'Delete project',
       tone: 'danger',
       icon: Trash2,

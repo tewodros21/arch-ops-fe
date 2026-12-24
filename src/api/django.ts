@@ -4,7 +4,6 @@ import type {
   ChatConversation,
   ChatMessage,
   Department,
-  LaborRequest,
   Profile,
   Project,
   PurchaseDuplicate,
@@ -275,13 +274,6 @@ export const djangoBackend: Backend = {
       const { data, error } = await http.get<{ url: string }>(`/attachments/${attachment.id}/download/`)
       return error || !data ? { data: null, error } : { data: data.url, error: null }
     },
-  },
-
-  labor: {
-    list: () => list<LaborRequest>('/labor-requests/', { ordering: '-created_at' }),
-    get: (id) => http.get<LaborRequest>(`/labor-requests/${id}/`),
-    create: (input) => done(http.post('/labor-requests/', input)),
-    update: (id, patch) => done(http.patch(`/labor-requests/${id}/`, patch)),
   },
 
   audit: {

@@ -60,7 +60,7 @@ export function Home() {
         <section className="grid min-h-[calc(100svh-5.5rem)] grid-cols-1 gap-3 pb-3 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)_minmax(15rem,auto)]">
           <div className="hero-cell relative flex flex-col justify-between overflow-hidden rounded-[2rem] bg-white p-6 sm:p-10 lg:col-span-7">
             <span className="w-fit rounded-full border-[1.5px] border-[var(--accent)] px-4 py-1.5 text-xs font-medium tracking-wide text-[var(--ink)] uppercase">
-              Procurement & labor · Architecture firms
+              Procurement · Architecture firms
             </span>
 
             <h1 className="my-10 text-[clamp(3rem,6.4vw,7.25rem)] leading-[0.88] font-black tracking-[-0.045em] text-[var(--ink)]">

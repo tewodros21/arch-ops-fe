@@ -1,5 +1,5 @@
-import { CircleUserRound, FolderKanban, HardHat, History, LayoutGrid, MessageCircle, Plus, Settings2, ShoppingCart, UserPlus, type LucideIcon } from 'lucide-react'
-import { NEW_LABOR_SEARCH, NEW_PROJECT_SEARCH, NEW_REQUEST_SEARCH, NEW_USER_SEARCH } from '@/constants'
+import { CircleUserRound, FolderKanban, History, LayoutGrid, MessageCircle, Plus, Settings2, ShoppingCart, UserPlus, type LucideIcon } from 'lucide-react'
+import { NEW_PROJECT_SEARCH, NEW_REQUEST_SEARCH, NEW_USER_SEARCH } from '@/constants'
 import { canCreatePurchaseRequest } from '@/lib/workflow'
 import type { Role } from '@/types'
 
@@ -16,7 +16,6 @@ export const NAV: NavEntry[] = [
   { to: '/dashboard', label: 'Overview', short: 'Home', icon: LayoutGrid, roles: null },
   { to: '/requests', label: 'Purchase Requests', short: 'Purchases', icon: ShoppingCart, roles: null },
   { to: '/messages', label: 'Messages', short: 'Messages', icon: MessageCircle, roles: null },
-  // Labor is out of this milestone — keep the route, hide from nav
   { to: '/admin/projects', label: 'Projects', short: 'Projects', icon: FolderKanban, roles: ['ceo'] },
   { to: '/audit', label: 'Audit Log', short: 'Audit', icon: History, roles: ['admin', 'ceo'] },
   { to: '/admin', label: 'Admin', short: 'Admin', icon: Settings2, roles: ['admin'] },
@@ -30,9 +29,6 @@ export function navFor(role: Role) {
 
 // The create button follows the page; restricted actions also respect the signed-in role.
 export function createActionFor(pathname: string, role: Role) {
-  if (pathname.startsWith('/labor')) {
-    return { search: NEW_LABOR_SEARCH, label: 'Request labor', aria: 'New labor request', icon: HardHat }
-  }
   if (pathname === '/admin/projects' && ['admin', 'ceo'].includes(role)) {
     return { search: NEW_PROJECT_SEARCH, label: 'Add project', aria: 'Add project', icon: FolderKanban }
   }

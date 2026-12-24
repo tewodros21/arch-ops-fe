@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
-import { AlarmClock, BadgeCheck, HardHat, Hourglass, Inbox, Package, ShoppingBag, Truck, type LucideIcon } from 'lucide-react'
+import { AlarmClock, BadgeCheck, Hourglass, Inbox, Package, ShoppingBag, Truck, type LucideIcon } from 'lucide-react'
 import type { DashboardKpis } from '@/api'
-import { STATUS_LABELS, type LaborRequest, type Profile } from '@/types'
+import { STATUS_LABELS, type Profile } from '@/types'
 import { compactMoney, money, STUCK_HOURS } from './metrics'
 import { useT } from '@/lib/i18n'
 
@@ -44,12 +44,10 @@ const EMPTY: DashboardKpis = {
 export function KpiCards({
   profile,
   snapshot,
-  labor,
   loading,
 }: {
   profile: Profile
   snapshot: DashboardKpis | null
-  labor: LaborRequest[]
   loading: boolean
 }) {
   const t = useT()
@@ -148,9 +146,6 @@ export function KpiCards({
     }
   }
 
-  const myLabor = profile.role === 'site_engineer' ? labor.filter((l) => l.requested_by === profile.id) : labor
-  const activeLabor = myLabor.filter((l) => !['completed', 'cancelled'].includes(l.status))
-  const workers = activeLabor.reduce((s, l) => s + Number(l.workers_required ?? 0), 0)
   const delayed = kpisData.overdue_count + kpisData.stuck_count
 
   const kpis: Kpi[] = [
@@ -178,13 +173,6 @@ export function KpiCards({
       icon: BadgeCheck,
     },
     {
-      label: 'Active labor',
-      value: activeLabor.length,
-      sub: `${workers} worker${workers === 1 ? '' : 's'} requested`,
-      to: '/labor',
-      icon: HardHat,
-    },
-    {
       label: 'Delayed',
       value: delayed,
       sub: delayed ? `${kpisData.overdue_count} overdue · ${kpisData.stuck_count} stuck ${STUCK_HOURS}h+` : 'Nothing slipping',
@@ -195,7 +183,7 @@ export function KpiCards({
   ]
 
   return (
-    <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+    <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
       {kpis.map((k) => (
         <KpiCard key={k.label} kpi={k} loading={loading} />
       ))}

@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom'
 import clsx from 'clsx'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { differenceInCalendarDays, format, isSameDay, startOfDay, subDays } from 'date-fns'
-import { CalendarDays, Clock, Copy, HardHat, MapPin, MoreVertical } from 'lucide-react'
+import { CalendarDays, Copy, MoreVertical } from 'lucide-react'
 import type { PurchaseDashboard } from '@/api'
-import { fetchAuditEvents, fetchLaborRequests, peekAuditEvents, peekLaborRequests } from '@/services'
+import { fetchAuditEvents, peekAuditEvents } from '@/services'
 import { isLiveConnected, onLiveEvent, onLiveState } from '@/lib/live'
 import { invalidateQueries } from '@/lib/queryCache'
 import { fetchPurchaseDashboard, peekPurchaseDashboard, PURCHASE_SAVED_EVENT } from '@/services/requests'
@@ -15,18 +15,15 @@ import { KpiCards } from '@/components/dashboard/KpiCards'
 import { SpendCharts } from '@/components/dashboard/SpendCharts'
 import { RangeSelect } from '@/components/dashboard/kit'
 import { COLORS, DONE, isOverdue, money } from '@/components/dashboard/metrics'
-import { formatDuration } from '@/services/labor'
 import { useCalendarPreference } from '@/hooks/useCalendarPreference'
 import { formatDueLabel, projectLabel } from '@/utils'
 import { notify } from '@/lib/notify'
 import { useT } from '@/lib/i18n'
 import { LanguageSwitch } from '@/components/ui/LanguageSwitch'
 import {
-  LABOR_STATUS_LABELS,
   ROLE_LABELS,
   STATUS_LABELS,
   type AuditEvent,
-  type LaborRequest,
   type PurchaseRequest,
   type RequestStatus,
   type Role,
@@ -92,7 +89,6 @@ export function Dashboard() {
   const t = useT()
   const cachedDashboard = peekPurchaseDashboard()
   const [dashboard, setDashboard] = useState<PurchaseDashboard | null>(cachedDashboard ?? null)
-  const [labor, setLabor] = useState<LaborRequest[]>(() => peekLaborRequests() ?? [])
   const [activity, setActivity] = useState<AuditEvent[]>(() => {
     const since = startOfDay(subDays(new Date(), 89)).toISOString()
     return peekAuditEvents({ since, limit: 1000 }) ?? []
@@ -109,9 +105,8 @@ export function Dashboard() {
       setDashboard(cached)
       setLoading(false)
     }
-    const cachedLabor = peekLaborRequests()
-    const cachedActivity = peekAuditEvents(auditQuery)
-    if (cachedLabor) setLabor(cachedLabor)
+    const canReadFullAudit = profile?.role === 'admin' || profile?.role === 'ceo'
+    const cachedActivity = canReadFullAudit ? peekAuditEvents(auditQuery) : null
     if (cachedActivity) setActivity(cachedActivity)
 
     async function load() {
@@ -120,13 +115,12 @@ export function Dashboard() {
         setLoading(false)
         return
       }
-      const [summary, laborRows, events] = await Promise.all([
+      const canReadFullAudit = profile?.role === 'admin' || profile?.role === 'ceo'
+      const [summary, events] = await Promise.all([
         fetchPurchaseDashboard(),
-        fetchLaborRequests(),
-        fetchAuditEvents(auditQuery),
+        canReadFullAudit ? fetchAuditEvents(auditQuery) : Promise.resolve([]),
       ])
       setDashboard(summary)
-      setLabor(laborRows)
       setActivity(events)
       setLoading(false)
     }
@@ -179,7 +173,7 @@ export function Dashboard() {
           <LanguageSwitch />
         </div>
 
-        <KpiCards profile={profile} snapshot={dashboard?.kpis ?? null} labor={labor} loading={loading} />
+        <KpiCards profile={profile} snapshot={dashboard?.kpis ?? null} loading={loading} />
 
         <section className="rounded-[1.75rem] bg-white p-6">
           <div className="flex items-start justify-between gap-3">
@@ -311,11 +305,9 @@ export function Dashboard() {
     ),
   )
 
-  const activeLabor = labor.filter((l) => !['completed', 'cancelled'].includes(l.status))
-
   return (
     <div className="space-y-4">
-      <KpiCards profile={profile} snapshot={dashboard?.kpis ?? null} labor={labor} loading={loading} />
+      <KpiCards profile={profile} snapshot={dashboard?.kpis ?? null} loading={loading} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-[1.1fr_1.25fr_0.9fr]">
         {/* Request volume */}
@@ -369,6 +361,7 @@ export function Dashboard() {
         </section>
 
         {/* Team activity */}
+        {(profile.role === 'admin' || profile.role === 'ceo') && (
         <section className="rounded-[1.75rem] bg-white p-6">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -411,6 +404,7 @@ export function Dashboard() {
             </div>
           </div>
         </section>
+        )}
 
         {/* Priority queue */}
         <section className="rounded-[1.75rem] bg-white p-6 lg:col-span-2 xl:col-span-1">
@@ -473,38 +467,6 @@ export function Dashboard() {
       </div>
 
       <SpendCharts data={dashboard} loading={loading} />
-
-      {activeLabor.length > 0 && (
-        <section>
-          <div className="mb-3 flex items-center justify-between px-1">
-            <div className="flex items-center gap-3">
-              <h3 className="text-2xl font-normal text-[var(--ink)]">Labor on site</h3>
-              <span className="flex h-8 min-w-8 items-center justify-center rounded-full bg-white px-2 text-sm text-[var(--ink)]">
-                {activeLabor.length}
-              </span>
-            </div>
-            <Link to="/labor" className="text-sm text-[var(--ink-soft)] hover:text-[var(--accent)]">View all</Link>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {activeLabor.slice(0, 4).map((l) => (
-              <Link key={l.id} to={`/labor/${l.id}`} className="focus-ring block rounded-[1.5rem] bg-white p-5 transition-transform hover:-translate-y-0.5">
-                <div className="flex items-center justify-between">
-                  <Tag tone="sun">{LABOR_STATUS_LABELS[l.status]}</Tag>
-                  <span className="text-xs text-slate-400">{l.request_number}</span>
-                </div>
-                <p className="mt-3 text-lg text-[var(--ink)]">{l.labor_type}</p>
-                <div className="mt-2 space-y-1 text-sm text-[var(--ink-soft)]">
-                  <p className="flex items-center gap-2"><HardHat size={15} /> {l.workers_required} workers</p>
-                  <p className="flex items-center gap-2 truncate"><MapPin size={15} /> {l.location}</p>
-                  {formatDuration(l.expected_duration_hours) && (
-                    <p className="flex items-center gap-2"><Clock size={15} /> {formatDuration(l.expected_duration_hours)}</p>
-                  )}
-                </div>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
     </div>
   )
 }

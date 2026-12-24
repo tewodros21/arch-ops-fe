@@ -3,7 +3,7 @@ info:
   title: Arch Ops API
   version: 1.0.0
   description: |
-    REST API for **Arch Ops**, the purchase approval, vendor and site labor app for architecture firms.
+    REST API for **Arch Ops**, the purchase approval and vendor app for architecture firms.
     The React frontend (`arch-crm-fe`) already speaks this contract through `src/api/django.ts`; point it at
     the server with `VITE_API_BASE_URL` (e.g. `http://localhost:8000/api/v1`).
 
@@ -41,7 +41,7 @@ info:
     | `finance` | Final purchase approval; record purchases; manage vendors |
     | `admin` | Everything except approving; manage users, roles and Project Manager assignments |
     | `ceo` | Create purchase requests and projects; view submitted requests; not a purchase approver |
-    | `project_manager` | Create purchase/labor requests and review requests for assigned projects, except their own |
+    | `project_manager` | Create purchase requests and review requests for assigned projects, except their own |
     | `site_engineer` | Ashara role: create requests and see own/department requests |
     | `shopkeeper` | Record partial item receipts and complete requests after all quantities arrive; no access to prices or purchase attachments |
 
@@ -78,11 +78,9 @@ info:
     | Purchase recorded | `purchased` | requester (`purchased`); all `shopkeeper` (`purchased`, ready for receipt) |
     | Receipt recorded | `items_partially_received` or `items_received` | requester, assigned Project Manager, Finance, and department Site Engineers (`system`) |
     | Completed | `completed` | requester, assigned Project Manager, Finance, and department Site Engineers (`approved`) |
-    | Labor requested | `labor_requested` | admins (`labor`) |
-    | Labor status / crew changed | `labor_<status>` / `labor_assigned` | requester (`labor`) |
     | Stalled approval (cron, e.g. 48 h) | — | the role that is due (`reminder`), once per window |
 
-    Notification `link` is the frontend route to open: `/requests/<id>` or `/labor/<id>`.
+    Notification `link` is the frontend route to open: `/requests/<id>`.
     Never notify the person who caused the event. CEOs receive no per-action purchase alerts; schedule
     `python manage.py send_ceo_weekly_summaries` weekly for their project digest.
   contact:
@@ -107,7 +105,6 @@ tags:
   - name: Purchase workflow
   - name: Legacy Proformas
   - name: Attachments
-  - name: Labor requests
   - name: Audit
   - name: Notifications
 
@@ -526,7 +523,7 @@ paths:
     delete:
       tags: [Projects]
       summary: Delete a project (admin)
-      description: Fails with `409 in_use` when any purchase or labor request points at it (`on_delete=PROTECT`).
+      description: Fails with `409 in_use` when any purchase request points at it (`on_delete=PROTECT`).
       operationId: projectsDelete
       responses:
         '204': { description: Deleted }
@@ -1126,91 +1123,6 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
-  # ── Labor ─────────────────────────────────────────────────────────────────
-  /labor-requests/:
-    get:
-      tags: [Labor requests]
-      summary: List labor requests
-      description: Everyone signed in sees the site plan.
-      operationId: laborRequestsList
-      parameters:
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/PageSize'
-        - name: status
-          in: query
-          description: One or more statuses, comma separated
-          schema: { type: string }
-        - name: project
-          in: query
-          schema: { type: string, format: uuid }
-        - name: requested_by
-          in: query
-          description: A user id, or `me`
-          schema: { type: string }
-        - name: ordering
-          in: query
-          schema: { type: string, enum: [created_at, -created_at, required_at, -required_at], default: -created_at }
-      responses:
-        '200':
-          description: Labor requests (with `project` and `requester`)
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PaginatedLaborRequests' }
-    post:
-      tags: [Labor requests]
-      summary: Request a crew
-      description: '`requested_by` is the caller, status `requested`, `request_number` generated (`LR-<year>-<seq>`).'
-      operationId: laborRequestsCreate
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/LaborRequestInput' }
-      responses:
-        '201':
-          description: Created
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/LaborRequest' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-
-  /labor-requests/{id}/:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    get:
-      tags: [Labor requests]
-      summary: Get a labor request
-      operationId: laborRequestsRetrieve
-      responses:
-        '200':
-          description: Labor request
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/LaborRequest' }
-        '404': { $ref: '#/components/responses/NotFound' }
-    patch:
-      tags: [Labor requests]
-      summary: Move, assign or annotate a labor request
-      description: |
-        Admins may change anything, moving forward through
-        `requested → reviewed → assigned → in_progress → completed`, or to `cancelled` from any open status.
-        The requester may only cancel while it is still `requested`.
-      operationId: laborRequestsUpdate
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/LaborRequestPatch' }
-      responses:
-        '200':
-          description: Updated
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/LaborRequest' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-
   # ── Audit ─────────────────────────────────────────────────────────────────
   /audit-events/:
     get:
@@ -1218,14 +1130,14 @@ paths:
       summary: Read the audit trail
       description: |
         Append-only; there are no write endpoints. Every signed-in user can read it (the dashboard activity heatmap
-        and the labor timeline use it for all roles); the full Audit Log page is only linked for admins.
+        uses it for all roles); the full Audit Log page is only linked for admins.
       operationId: auditEventsList
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
         - name: entity_type
           in: query
-          schema: { type: string, enum: [purchase_request, labor_request, vendor, project, department, user] }
+          schema: { type: string, enum: [purchase_request, vendor, project, department, user] }
         - name: entity_id
           in: query
           schema: { type: string }
@@ -1476,9 +1388,6 @@ components:
     ApprovalDecision:
       type: string
       enum: [pending, approved, rejected]
-    LaborStatus:
-      type: string
-      enum: [requested, reviewed, assigned, in_progress, completed, cancelled]
     AttachmentType:
       type: string
       enum: [proforma, invoice, receipt, delivery, photo, other]
@@ -2055,48 +1964,6 @@ components:
                       request_number: { type: string }
                       title: { type: string }
 
-    # ── Labor ──
-    LaborRequest:
-      type: object
-      required:
-        [id, request_number, project_id, project, requested_by, requester, labor_type, workers_required, location, required_at,
-         description, status, assigned_to, expected_duration_hours, management_notes, created_at, updated_at]
-      properties:
-        id: { type: string, format: uuid }
-        request_number: { type: string, example: LR-2026-0004 }
-        project_id: { type: string, format: uuid }
-        project: { $ref: '#/components/schemas/Project' }
-        requested_by: { type: string, format: uuid }
-        requester: { $ref: '#/components/schemas/User' }
-        labor_type: { type: string, example: Masonry }
-        workers_required: { type: integer, minimum: 1, example: 6 }
-        location: { type: string, example: 'Block B, level 2' }
-        required_at: { type: string, format: date-time }
-        description: { type: string }
-        status: { $ref: '#/components/schemas/LaborStatus' }
-        assigned_to: { type: string, nullable: true, description: Crew lead name }
-        expected_duration_hours: { type: number, nullable: true, description: 'Working hours (8 = a day, 40 = a week)' }
-        management_notes: { type: string, nullable: true }
-        created_at: { type: string, format: date-time }
-        updated_at: { type: string, format: date-time }
-    LaborRequestInput:
-      type: object
-      required: [project_id, labor_type, workers_required, location, required_at]
-      properties:
-        project_id: { type: string, format: uuid }
-        labor_type: { type: string, minLength: 1 }
-        workers_required: { type: integer, minimum: 1, maximum: 500 }
-        location: { type: string, minLength: 1 }
-        required_at: { type: string, format: date-time }
-        description: { type: string, default: '' }
-        expected_duration_hours: { type: number, nullable: true, exclusiveMinimum: true, minimum: 0 }
-    LaborRequestPatch:
-      type: object
-      properties:
-        status: { $ref: '#/components/schemas/LaborStatus' }
-        assigned_to: { type: string, nullable: true }
-        management_notes: { type: string, nullable: true }
-
     # ── Audit / notifications ──
     AuditEvent:
       type: object
@@ -2174,13 +2041,6 @@ components:
           required: [results]
           properties:
             results: { type: array, items: { $ref: '#/components/schemas/PurchaseRequest' } }
-    PaginatedLaborRequests:
-      allOf:
-        - $ref: '#/components/schemas/PageMeta'
-        - type: object
-          required: [results]
-          properties:
-            results: { type: array, items: { $ref: '#/components/schemas/LaborRequest' } }
     PaginatedAuditEvents:
       allOf:
         - $ref: '#/components/schemas/PageMeta'

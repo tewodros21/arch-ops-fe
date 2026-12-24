@@ -1,6 +1,6 @@
 # ArchOps frontend
 
-Purchase approval, vendor and site labor app for architecture firms, by Ethix. React 19, TypeScript, Vite, Tailwind 4.
+Purchase approval and vendor app for architecture firms, by Ethix. React 19, TypeScript, Vite, Tailwind 4.
 The backend is a Django REST API built to the contract in `public/docs/openapi.yaml`.
 
 ## Run it
@@ -29,7 +29,7 @@ npm run dev                  # http://localhost:5173
 ```
 src/
   api/         REST client and the Backend contract
-  services/    what screens call (requests, labor, vendors, admin, audit, account)
+  services/    what screens call (requests, vendors, admin, audit, account)
   pages/       one folder per route
   components/  layout, ui kit, dashboard, modals
   context/     AuthContext (session and profile)

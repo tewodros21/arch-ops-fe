@@ -6,7 +6,6 @@ import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 import { PageTransition } from './PageTransition'
 import { NewRequestModal } from '@/components/requests/NewRequestModal'
-import { LaborRequestModal } from '@/components/labor/LaborRequestModal'
 import { ProjectFormModal } from '@/components/admin/ProjectFormModal'
 import { SiteEmployeeFormModal } from '@/components/admin/SiteEmployeeFormModal'
 import { UserFormModal } from '@/components/admin/UserFormModal'
@@ -70,7 +69,6 @@ export function DashboardLayout() {
       <BottomNav onMore={() => setNavOpen(true)} />
       {creating === 'request' && !editing && canCreatePurchaseRequest(profile?.role) && <NewRequestModal onClose={closeCreate} />}
       {editing && <NewRequestModal key={editing} editId={editing} onClose={closeCreate} />}
-      {creating === 'labor' && <LaborRequestModal onClose={closeCreate} />}
       {creating === 'project' && profile && ['admin', 'ceo'].includes(profile.role) && (
         <ProjectFormModal
           project={null}

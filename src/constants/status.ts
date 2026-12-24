@@ -1,4 +1,4 @@
-import type { Role, RequestStatus, AttachmentType, LaborStatus, SupplierPaymentMethod } from '@/types'
+import type { Role, RequestStatus, AttachmentType, SupplierPaymentMethod } from '@/types'
 
 export const ROLE_LABELS: Record<Role, string> = {
   ceo: 'CEO',
@@ -45,13 +45,4 @@ export const ATTACHMENT_TYPE_LABELS: Record<AttachmentType, string> = {
 export const PAYMENT_METHOD_LABELS: Record<SupplierPaymentMethod, string> = {
   bank: 'Bank account',
   telebirr: 'Telebirr',
-}
-
-export const LABOR_STATUS_LABELS: Record<LaborStatus, string> = {
-  requested: 'Requested',
-  reviewed: 'Reviewed',
-  assigned: 'Assigned',
-  in_progress: 'In Progress',
-  completed: 'Completed',
-  cancelled: 'Cancelled',
 }

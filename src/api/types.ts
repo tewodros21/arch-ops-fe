@@ -5,7 +5,6 @@ import type {
   ChatConversation,
   ChatMessage,
   Department,
-  LaborRequest,
   PurchaseAttachment,
   PurchaseDuplicate,
   Profile,
@@ -128,18 +127,6 @@ export interface NewUserInput {
   assigned_project_ids?: string[]
 }
 
-export interface LaborInput {
-  project_id: string
-  labor_type: string
-  workers_required: number
-  location: string
-  description: string
-  required_at: string
-  expected_duration_hours: number | null
-}
-
-export type LaborPatch = Partial<Pick<LaborRequest, 'status' | 'assigned_to' | 'management_notes'>>
-
 export type Decision = 'approve' | 'reject'
 
 export interface ReceiptInput {
@@ -234,7 +221,7 @@ export interface AuditQuery {
   actor?: string
   /** Filter by actor role (finance, admin, ceo, …) */
   role?: string
-  /** Exact action, or friendly groups: approved | labor */
+  /** Exact action, or friendly group: approved */
   action?: string
   search?: string
   ascending?: boolean
@@ -354,13 +341,6 @@ export interface Backend {
     upload(requestId: string, file: File, type: AttachmentType, description?: string, projectId?: string): Promise<Result>
     /** A short-lived link to open the file */
     url(attachment: Pick<PurchaseAttachment, 'id' | 'file_path' | 'file_url'>): Promise<Result<string>>
-  }
-
-  labor: {
-    list(): Promise<Result<LaborRequest[]>>
-    get(id: string): Promise<Result<LaborRequest>>
-    create(input: LaborInput): Promise<Result>
-    update(id: string, patch: LaborPatch): Promise<Result>
   }
 
   audit: {

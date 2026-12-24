@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { endOfDay, format, isToday, isYesterday, startOfDay } from 'date-fns'
 import { Download, History, X } from 'lucide-react'
 import { Avatar, Button, CalendarDateField, CalendarSystemSwitch, CustomSelect, MarqueeSearchInput, PageHeader } from '@/components/ui'
+import { useAuth } from '@/context/AuthContext'
 import { useCalendarPreference } from '@/hooks/useCalendarPreference'
 import { ROLE_LABELS } from '@/constants/status'
 import { notify } from '@/lib/notify'
@@ -31,7 +32,6 @@ const ACTION_TONES: Record<string, { bg: string; fg: string }> = {
   purchased: { bg: '#ede4d8', fg: '#7c4a1c' },
   completed: { bg: '#1f2937', fg: '#ffffff' },
   returned: { bg: '#ffedd5', fg: '#c2410c' },
-  labor: { bg: '#d8f3ef', fg: '#0f766e' },
 }
 
 function actionTone(key: string): { bg: string; fg: string } {
@@ -48,13 +48,11 @@ const ACTION_OPTIONS = [
   { value: 'purchased', label: 'Purchased' },
   { value: 'completed', label: 'Completed' },
   { value: 'returned', label: 'Returned' },
-  { value: 'labor', label: 'Labor' },
 ]
 
 const TYPE_OPTIONS = [
   { value: '', label: 'All types' },
   { value: 'purchase_request', label: 'Purchase' },
-  { value: 'labor_request', label: 'Labor' },
 ] as const
 
 function kindFor(action: string): Kind {
@@ -66,7 +64,6 @@ function kindFor(action: string): Kind {
   if (action === 'purchased') return { ...actionTone('purchased'), label: 'Purchased' }
   if (action === 'completed') return { ...actionTone('completed'), label: 'Completed' }
   if (action === 'returned') return { ...actionTone('returned'), label: 'Returned' }
-  if (action.startsWith('labor_')) return { ...actionTone('labor'), label: 'Labor' }
   return { ...actionTone(''), label: 'Update' }
 }
 
@@ -80,9 +77,6 @@ function subjectOf(e: AuditEvent): { label: string; to?: string } {
   const number = typeof e.metadata?.request_number === 'string' ? e.metadata.request_number : null
   if (e.entity_type === 'purchase_request') {
     return { label: number ?? 'Purchase request', to: `/requests/${e.entity_id}` }
-  }
-  if (e.entity_type === 'labor_request') {
-    return { label: number ?? 'Labor request', to: `/labor/${e.entity_id}` }
   }
   return { label: e.entity_type.replace(/_/g, ' ') }
 }
@@ -102,6 +96,7 @@ function toDateInput(value: string | null) {
 }
 
 export function AuditLog() {
+  const { profile } = useAuth()
   const { calendar, setCalendar } = useCalendarPreference()
   const [searchParams, setSearchParams] = useSearchParams()
   const [events, setEvents] = useState<AuditEvent[]>([])
@@ -129,6 +124,7 @@ export function AuditLog() {
   }, [role, action, entityType, entityId, search, sinceDate, untilDate])
 
   const hasFilters = Boolean(role || action || entityType || entityId || search.trim() || sinceDate || untilDate)
+  const canReadFullAudit = profile?.role === 'admin' || profile?.role === 'ceo'
 
   function patchParams(patch: Record<string, string>) {
     const next = new URLSearchParams(searchParams)
@@ -144,6 +140,7 @@ export function AuditLog() {
   }
 
   useEffect(() => {
+    if (!canReadFullAudit) return
     let active = true
     setLoading(true)
     fetchAuditEvents(query).then((rows) => {
@@ -154,7 +151,7 @@ export function AuditLog() {
     return () => {
       active = false
     }
-  }, [query])
+  }, [canReadFullAudit, query])
 
   const groups: { day: string; items: AuditEvent[] }[] = []
   for (const e of events) {
@@ -173,6 +170,8 @@ export function AuditLog() {
     if (error) notify.error(error)
     else notify.success(hasFilters ? 'Filtered audit CSV downloaded' : 'Audit CSV downloaded')
   }
+
+  if (!canReadFullAudit) return <Navigate to="/dashboard" replace />
 
   return (
     <div className="space-y-5">
@@ -324,7 +323,7 @@ export function AuditLog() {
                             {e.total_time ? <span>Total time · {e.total_time}</span> : null}
                           </p>
                         )}
-                        {(e.entity_type === 'purchase_request' || e.entity_type === 'labor_request') && (
+                        {e.entity_type === 'purchase_request' && (
                           <button
                             type="button"
                             className="mt-2 text-xs font-semibold text-[var(--ink-soft)] underline-offset-2 hover:text-[var(--ink)] hover:underline"

@@ -9,9 +9,7 @@ import {
   Dashboard,
   RequestList,
   RequestDetail,
-  LaborList,
   AuditLog,
-  LaborDetail,
   Admin,
   Account,
   Messages,
@@ -35,8 +33,6 @@ export function AppRoutes() {
         <Route path="/requests" element={<RequestList />} />
         <Route path="/requests/new" element={<Navigate to="/requests?new=request" replace />} />
         <Route path="/requests/:id" element={<RequestDetail />} />
-        <Route path="/labor" element={<LaborList />} />
-        <Route path="/labor/:id" element={<LaborDetail />} />
         <Route path="/admin" element={<Admin />} />
         <Route path="/admin/:tab" element={<Admin />} />
         <Route path="/messages" element={<Messages />} />

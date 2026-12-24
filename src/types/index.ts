@@ -281,28 +281,6 @@ export interface RemindStatus {
   unavailable_reason?: string | null
 }
 
-export type LaborStatus = 'requested' | 'reviewed' | 'assigned' | 'in_progress' | 'completed' | 'cancelled'
-
-export interface LaborRequest {
-  id: string
-  request_number: string
-  project_id: string
-  project?: Project
-  requested_by: string
-  requester?: Profile
-  labor_type: string
-  workers_required: number
-  location: string
-  required_at: string
-  description: string
-  status: LaborStatus
-  assigned_to: string | null
-  expected_duration_hours?: number | null
-  management_notes?: string | null
-  created_at: string
-  updated_at?: string
-}
-
 export interface AuditEvent {
   id: string
   actor_id: string | null
